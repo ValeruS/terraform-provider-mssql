@@ -44,7 +44,7 @@ resource "docker_image" "mssql" {
 resource "docker_container" "mssql" {
   name  = "mssql"
   image = docker_image.mssql.image_id
-  env   = ["ACCEPT_EULA=Y", "SA_PASSWORD=${local.local_password}"]
+  env   = ["ACCEPT_EULA=Y", "MSSQL_SA_PASSWORD=${local.local_password}"]
 }
 
 resource "time_sleep" "wait_5_seconds" {
@@ -79,15 +79,15 @@ resource "mssql_login" "example" {
   depends_on = [time_sleep.wait_5_seconds]
 }
 
-resource "mssql_login" "example" {
+resource "mssql_login" "example_sid" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
     }
   }
-  login_name = random_password.example.keepers.login_name
+  login_name = "testlogin_sid"
   password   = random_password.example.result
   sid        = "0xB7BDEF7990D03541BAA2AD73E4FF18E8"
 
@@ -116,7 +116,7 @@ output "login" {
 
 data "mssql_login" "example" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
@@ -136,39 +136,39 @@ output "datalogin" {
 
 resource "mssql_database_role" "example" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
     }
   }
-  database = "master"
+  database  = "master"
   role_name = "testrole"
 }
 
 resource "mssql_database_role" "example_authorization" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
     }
   }
-  database = "example-db"
-  role_name = "example-role"
+  database   = "example-db"
+  role_name  = "example-role"
   owner_name = mssql_user.example.username
 }
 
 resource "mssql_database_permissions" "example" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
     }
   }
-  database    = "example"
-  username    = "username"
+  database = "example"
+  username = "username"
   permissions = [
     "EXECUTE",
     "UPDATE",
@@ -178,19 +178,19 @@ resource "mssql_database_permissions" "example" {
 
 resource "mssql_database_schema" "example" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
     }
   }
-  database = "master"
+  database    = "master"
   schema_name = "testschema"
 }
 
 resource "mssql_database_schema_permission" "example" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
@@ -199,7 +199,7 @@ resource "mssql_database_schema_permission" "example" {
   database       = "master"
   schema_name    = mssql_database_schema.example.schema_name
   principal_name = "username"
-  permissions    = [
+  permissions = [
     "SELECT",
     "INSERT",
     "EXECUTE",
@@ -208,7 +208,7 @@ resource "mssql_database_schema_permission" "example" {
 
 resource "mssql_database_object_permission" "example" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
@@ -218,7 +218,7 @@ resource "mssql_database_object_permission" "example" {
   schema_name    = "dbo"
   object_name    = "orders"
   principal_name = "username"
-  permissions    = [
+  permissions = [
     "SELECT",
     "INSERT",
     "UPDATE",
@@ -227,13 +227,13 @@ resource "mssql_database_object_permission" "example" {
 
 resource "mssql_database_schema" "example_authorization" {
   server {
-    host = docker_container.mssql.ip_address
+    host = docker_container.mssql.network_data[0].ip_address
     login {
       username = local.local_username
       password = local.local_password
     }
   }
-  database = "example-db"
+  database    = "example-db"
   schema_name = "example-schema"
-  owner_name = mssql_user.example.username
+  owner_name  = mssql_user.example.username
 }

@@ -208,15 +208,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migrated authentication from ADAL (Azure Active Directory Authentication Library) to MSAL (Microsoft Authentication Library)
 
 ### Fixed
+
 - Fixed issue where resource property updates were not properly triggering resource recreation when the SQL Server-side update operation failed
 
 ## [0.3.7]
 
 ### Fixed
 
-- removed unused docs
+- Removed unused docs
 
-## [0.3.6] - 2024 08-26
+## [0.3.6] - 2024-08-26
 
 ### Added
 
@@ -233,7 +234,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Support to create the mssql login with SID
-- New resource mssql_database_permission
+- New resource mssql_database_permissions
 - New resource mssql_database_role
 - New resource mssql_database_schema
 - New resource mssql_database_masterkey
@@ -241,7 +242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New resource mssql_external_datasource
 - New datasource mssql_login
 - New datasource mssql_user
-- New datasource mssql_database_permission
+- New datasource mssql_database_permissions
 - New datasource mssql_database_role
 - New datasource mssql_database_schema
 - New datasource mssql_database_credential
