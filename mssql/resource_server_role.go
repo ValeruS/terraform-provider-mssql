@@ -213,7 +213,7 @@ func resourceServerRoleImport(ctx context.Context, data *schema.ResourceData, me
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 3 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/role/rolename', got: %s", data.Id())
 	}
 	if err = data.Set(roleNameProp, parts[2]); err != nil {
 		return nil, err

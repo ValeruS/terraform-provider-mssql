@@ -241,7 +241,7 @@ func resourceDatabaseImport(ctx context.Context, data *schema.ResourceData, meta
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 3 {
-		return nil, errors.New("invalid ID: expected sqlserver://host:port/database/db_name")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/database/databasename', got: %s", data.Id())
 	}
 	if err = data.Set(databaseNameProp, parts[2]); err != nil {
 		return nil, err

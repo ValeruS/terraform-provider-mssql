@@ -355,7 +355,7 @@ func resourceUserImport(ctx context.Context, data *schema.ResourceData, meta int
 	// /<database>/user/<username> or /<database>/user/<username>/<object_id>
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 && len(parts) != 5 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/user/username[/objectid]', got: %s", data.Id())
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err

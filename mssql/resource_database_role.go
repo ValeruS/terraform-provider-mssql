@@ -236,7 +236,7 @@ func resourceDatabaseRoleImport(ctx context.Context, data *schema.ResourceData, 
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/role/rolename', got: %s", data.Id())
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err

@@ -254,7 +254,7 @@ func resourceDatabaseSchemaPermissionImport(ctx context.Context, data *schema.Re
 	// Path: /<database>/schema_permission/<schema_name>/<principal_name>
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 5 || parts[2] != "schema_permission" {
-		return nil, errors.New("invalid ID, expected <scheme>://<host>[:<port>]/<database>/schema_permission/<schema_name>/<principal_name>")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/schema_permission/schemaname/principalname', got: %s", data.Id())
 	}
 
 	if err = data.Set(databaseProp, parts[1]); err != nil {
