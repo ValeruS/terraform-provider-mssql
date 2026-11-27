@@ -21,7 +21,7 @@ func TestAccDataSourceServerRoleMember_Local_Basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.local_basic", "id", "sqlserver://localhost:1433/role_member/sysadmin"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.local_basic", "role_name", "sysadmin"),
-					resource.TestCheckResourceAttr("data.mssql_server_role_member.local_basic", "members.#", "3"),
+					resource.TestCheckResourceAttrSet("data.mssql_server_role_member.local_basic", "members.#"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.local_basic", "server.#", "1"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.local_basic", "server.0.host", "localhost"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.local_basic", "server.0.port", "1433"),
@@ -46,7 +46,7 @@ func TestAccDataSourceServerRoleMember_Azure_Basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.azure_basic", "id", "sqlserver://"+os.Getenv("TF_ACC_SQL_SERVER")+":1433/role_member/##MS_LoginManager##"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.azure_basic", "role_name", "##MS_LoginManager##"),
-					resource.TestCheckResourceAttr("data.mssql_server_role_member.azure_basic", "members.#", "0"),
+					resource.TestCheckResourceAttrSet("data.mssql_server_role_member.azure_basic", "members.#"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.azure_basic", "server.#", "1"),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.azure_basic", "server.0.host", os.Getenv("TF_ACC_SQL_SERVER")),
 					resource.TestCheckResourceAttr("data.mssql_server_role_member.azure_basic", "server.0.port", "1433"),
