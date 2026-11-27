@@ -16,39 +16,17 @@ TESTPKGS_OTHER = $(filter-out %/mssql,$(TESTPKGS))
 
 ifeq ($(OS),Windows_NT)
 	OPERATING_SYSTEM=Windows
-	ifeq ($(PROCESSOR_ARCHITEW6432),AMD64)
-		OS_ARCH=windows_amd64
-	else
-		ifeq ($(PROCESSOR_ARCHITECTURE),AMD64)
-			OS_ARCH=windows_amd64
-		endif
-		ifeq ($(PROCESSOR_ARCHITECTURE),x86)
-			OS_ARCH=windows_386
-		endif
-	endif
 else
 	UNAME_S := $(shell uname -s)
 	ifeq ($(UNAME_S),Linux)
 		OPERATING_SYSTEM=Linux
-		_OS=linux
 	endif
 	ifeq ($(UNAME_S),Darwin)
 		OPERATING_SYSTEM=MacOS
-		_OS=darwin
-	endif
-	UNAME_P := $(shell uname -p)
-	ifeq ($(UNAME_P),x86_64)
-		OS_ARCH=$(_OS)_amd64
-	endif
-	ifneq ($(filter %86,$(UNAME_P)),)
-		OS_ARCH=$(_OS)_386
-	endif
-	ifneq ($(filter arm%,$(UNAME_P)),)
-		OS_ARCH=$(_OS)_arm
 	endif
 endif
 
-INSTALL_PATH=~/.terraform.d/plugins/$(shell basename $(shell dirname $(MODULE)))/$(shell basename $(MODULE) | cut -d'-' -f3)/${VERSION}/${OS_ARCH}
+INSTALL_PATH=~/.terraform.d/plugins/terraform.local/$(shell basename $(shell dirname $(MODULE)))/$(shell basename $(MODULE) | cut -d'-' -f3)/${VERSION}/$(shell $(GO) env GOOS)_$(shell $(GO) env GOARCH)
 
 default: install
 

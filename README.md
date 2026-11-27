@@ -46,6 +46,20 @@ To build and install the provider locally
 make install
 ```
 
+This installs the provider in
+`~/.terraform.d/plugins/terraform.local/ValeruS/mssql/<version>/<os>_<arch>/`.
+To use the local build, set its source and version in the configuration
+
+```hcl
+terraform {
+  required_providers {
+    mssql = {
+      source  = "terraform.local/ValeruS/mssql"
+    }
+  }
+}
+```
+
 ## Developing the provider
 
 If you wish to work on the provider, you'll first need [Go](https://www.golang.org) installed on your machine (version 1.26+).
