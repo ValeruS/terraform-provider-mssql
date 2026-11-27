@@ -1,6 +1,6 @@
 # Microsoft SQL Server Provider
 
-The SQL Server provider exposes resources used to manage the configuration of resources in a Microsoft SQL Server and an Azure SQL Database. It might also work for other Microsoft SQL Server products like Azure Managed SQL Server, but it has not been tested against these resources.
+The SQL Server provider exposes resources used to manage the configuration of resources in a Microsoft SQL Server and an Azure SQL Database. It might also work for other Microsoft SQL Server products like Azure SQL Managed Instance, but it has not been tested against these resources.
 
 ## Example Usage
 
@@ -15,7 +15,7 @@ terraform {
 }
 
 provider "mssql" {
-  debug = "false"
+  debug = false
 }
 
 resource "mssql_login" "example" {
@@ -44,6 +44,35 @@ resource "mssql_user" "example" {
   login_name = mssql_login.example.login_name
 }
 ```
+
+## Authentication
+
+Every resource and data source takes a `server` block that configures how the provider connects to SQL Server. The `azuread_default_chain_auth` block uses the Azure Identity credential chain; its `use_oidc` and `credential_type` arguments are described below.
+
+### OIDC environment variables
+
+With `use_oidc = true`, the provider reads the following environment variables:
+
+| Variable | Description |
+|---|---|
+| `ARM_TENANT_ID` | Tenant ID of the App Registration |
+| `ARM_CLIENT_ID` | Client ID of the App Registration |
+| `ARM_OIDC_TOKEN` | Signed JWT token (inline). Use this **or** `ARM_OIDC_TOKEN_FILE_PATH`. |
+| `ARM_OIDC_TOKEN_FILE_PATH` | Path to a file containing the signed JWT. The file is re-read on every token refresh. |
+
+### Credential types
+
+`credential_type` selects a single credential instead of the default credential chain:
+
+| Value | go-mssqldb `fedauth` | Notes |
+|---|---|---|
+| `az_cli` | `ActiveDirectoryAzCli` | Uses the identity signed in to the Azure CLI (`az login`). |
+| `azure_developer_cli` | `ActiveDirectoryAzureDeveloperCli` | Uses the identity signed in to the Azure Developer CLI (`azd auth login`). |
+| `azure_pipelines` | `ActiveDirectoryAzurePipelines` | Uses an Azure DevOps service connection (workload identity federation). Works with `TerraformTask@5` (reads `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_OIDC_AZURE_SERVICE_CONNECTION_ID` and `ARM_OIDC_REQUEST_TOKEN`), or with `AzureCLI@2` / `AzurePowerShell@5` (reads `AZURESUBSCRIPTION_CLIENT_ID`, `AZURESUBSCRIPTION_TENANT_ID`, `AZURESUBSCRIPTION_SERVICE_CONNECTION_ID`, plus `SYSTEM_ACCESSTOKEN` mapped from `$(System.AccessToken)`). |
+| `environment` | `ActiveDirectoryEnvironment` | Uses the `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` / `AZURE_CLIENT_CERTIFICATE_PATH` environment variables. |
+| `workload_identity` | `ActiveDirectoryWorkloadIdentity` | Uses Kubernetes workload identity (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_FEDERATED_TOKEN_FILE`). |
+
+When omitted, `ActiveDirectoryDefault` is used, so an empty `azuread_default_chain_auth {}` block keeps the default credential chain.
 
 ## Azure DevOps example with federated identity
 

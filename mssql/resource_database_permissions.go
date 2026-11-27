@@ -261,7 +261,7 @@ func resourceDatabasePermissionImport(ctx context.Context, data *schema.Resource
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/permission/username', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 
 	if err = data.Set(databaseProp, parts[1]); err != nil {
