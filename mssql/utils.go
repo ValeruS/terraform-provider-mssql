@@ -1,7 +1,6 @@
 package mssql
 
 import (
-	"encoding/base64"
 	"fmt"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
@@ -94,14 +93,11 @@ func getAzureExternalDatasourceID(data *schema.ResourceData) string {
 	return fmt.Sprintf("sqlserver://%s:%s/%s/externaldatasource/%s", host, port, database, datasourcename)
 }
 
-func getDatabaseSQLScriptID(data *schema.ResourceData) string {
+func getDatabaseSQLScriptID(data *schema.ResourceData, name string) string {
 	host := data.Get(serverProp + ".0.host").(string)
 	port := data.Get(serverProp + ".0.port").(string)
 	database := data.Get(databaseProp).(string)
-	verifyObject := data.Get(verifyObjectProp).(string)
-	id := fmt.Sprintf("%s:%s", database, verifyObject)
-	encodedID := base64.URLEncoding.EncodeToString([]byte(id))
-	return fmt.Sprintf("sqlserver://%s:%s/%s/sqlscript/%s", host, port, database, encodedID)
+	return fmt.Sprintf("sqlserver://%s:%s/%s/sqlscript/%s", host, port, database, name)
 }
 
 func getServerRoleID(data *schema.ResourceData) string {
