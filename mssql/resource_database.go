@@ -229,7 +229,8 @@ func resourceDatabaseDelete(ctx context.Context, data *schema.ResourceData, meta
 
 func resourceDatabaseImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "database", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
