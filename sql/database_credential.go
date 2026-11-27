@@ -29,7 +29,7 @@ func (c *Connector) GetDatabaseCredential(ctx context.Context, database, credent
 
 func (c *Connector) CreateDatabaseCredential(ctx context.Context, database, credentialname, identityname, secret string) error {
 	cmd := `DECLARE @stmt nvarchar(max)
-			SET @stmt = 'CREATE DATABASE SCOPED CREDENTIAL ' + QuoteName(@credentialname) + ' WITH IDENTITY = ' + QuoteName(@identityname, '''') + ', SECRET = ' + QuoteName(@secret, '''')
+			SET @stmt = 'CREATE DATABASE SCOPED CREDENTIAL ' + QuoteName(@credentialname) + ' WITH IDENTITY = ' + QuoteName(@identityname, '''') + ', SECRET = ''' + REPLACE(@secret, '''', '''''') + ''''
 			EXEC (@stmt)`
 	return c.
 		setDatabase(&database).
@@ -45,7 +45,7 @@ func (c *Connector) UpdateDatabaseCredential(ctx context.Context, database, cred
 			SET @stmt = 'ALTER DATABASE SCOPED CREDENTIAL ' + QuoteName(@credentialname) + ' WITH IDENTITY = ' + QuoteName(@identityname, '''')
 			IF @secret != ''
 				BEGIN
-					SET @stmt = @stmt + ', SECRET = ' + QuoteName(@secret, '''')
+					SET @stmt = @stmt + ', SECRET = ''' + REPLACE(@secret, '''', '''''') + ''''
 				END
 			EXEC (@stmt)`
 	return c.
