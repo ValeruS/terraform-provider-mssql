@@ -7,6 +7,23 @@ import (
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
 )
 
+// CheckLoginPassword reports whether the password is the password of the SQL login.
+func (c *Connector) CheckLoginPassword(ctx context.Context, name, password string) (bool, error) {
+	var match int
+	err := c.QueryRowContext(ctx,
+		"SELECT PWDCOMPARE(@password, password_hash) FROM [master].[sys].[sql_logins] WHERE [name] = @name",
+		func(r *sql.Row) error {
+			return r.Scan(&match)
+		},
+		sql.Named("name", name),
+		sql.Named("password", password),
+	)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return match == 1, err
+}
+
 func (c *Connector) GetLogin(ctx context.Context, name string) (*model.Login, error) {
 	var login model.Login
 	err := c.QueryRowContext(ctx,
