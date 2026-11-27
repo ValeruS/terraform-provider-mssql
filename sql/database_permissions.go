@@ -8,12 +8,16 @@ import (
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
 )
 
+// GetDatabasePermissions returns the database-level permissions granted to a user, or nil when the user does not exist
 func (c *Connector) GetDatabasePermissions(ctx context.Context, database string, username string) (*model.DatabasePermissions, error) {
-	cmd := `SELECT DISTINCT pr.principal_id, pr.name, pe.permission_name
-			FROM [sys].[database_principals] AS pr LEFT JOIN [sys].[database_permissions] AS pe
-			ON pe.grantee_principal_id = pr.principal_id
-			WHERE pr.name = @username AND pe.class = 0 AND pe.[state] = 'G'`
-	var permissions []string
+	cmd := `SELECT pr.principal_id, pe.permission_name
+			FROM [sys].[database_principals] AS pr
+			LEFT JOIN [sys].[database_permissions] AS pe
+				ON pe.grantee_principal_id = pr.principal_id
+				AND pe.class = 0
+				AND pe.[state] IN ('G', 'W')
+			WHERE pr.name = @username`
+	var found bool
 	permsModel := model.DatabasePermissions{
 		UserName:     username,
 		DatabaseName: database,
@@ -24,33 +28,26 @@ func (c *Connector) GetDatabasePermissions(ctx context.Context, database string,
 		QueryContext(ctx, cmd,
 			func(r *sql.Rows) error {
 				for r.Next() {
-					var name, permission_name string
-					var principal_id string
-					if err := r.Scan(&principal_id, &name, &permission_name); err != nil {
-						// Check for a scan error.
-						// Query rows will be closed with defer.
+					found = true
+					var permission sql.NullString
+					if err := r.Scan(&permsModel.PrincipalID, &permission); err != nil {
 						return err
 					}
-					if permission_name == "CONNECT" {
+					// A user without permissions returns one row with a NULL permission
+					if !permission.Valid || permission.String == "CONNECT" {
 						continue
 					}
-					permissions = append(permissions, permission_name)
+					permsModel.Permissions = append(permsModel.Permissions, permission.String)
 				}
 				return nil
 			},
 			sql.Named("username", username),
 		)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
 		return nil, err
 	}
-
-	if len(permissions) == 0 {
-		permsModel.Permissions = make([]string, 0)
-	} else {
-		permsModel.Permissions = permissions
+	if !found {
+		return nil, nil
 	}
 	return &permsModel, nil
 }
@@ -89,7 +86,7 @@ func (c *Connector) UpdateDatabasePermissions(ctx context.Context, database stri
 			FETCH NEXT FROM perm_cur INTO @permission_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = @changeType + ' ' + @permission_name + ' ' + @applies + ' ' + QuoteName(@username)
+					SET @stmt = @changeType + ' ' + @permission_name + ' ' + @applies + ' ' + QuoteName(@username) + CASE WHEN @changeType = 'REVOKE' THEN ' CASCADE' ELSE '' END
 					EXEC (@stmt)
 					FETCH NEXT FROM perm_cur INTO @permission_name
 				END
@@ -113,7 +110,7 @@ func (c *Connector) DeleteDatabasePermissions(ctx context.Context, permissions *
 			FETCH NEXT FROM perm_cur INTO @permission_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = 'REVOKE ' + @permission_name + ' FROM ' + QuoteName(@username)
+					SET @stmt = 'REVOKE ' + @permission_name + ' FROM ' + QuoteName(@username) + ' CASCADE'
 					EXEC (@stmt)
 					FETCH NEXT FROM perm_cur INTO @permission_name
 				END
