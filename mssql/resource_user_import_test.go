@@ -26,7 +26,7 @@ func TestAccUser_Local_BasicImport(t *testing.T) {
 				ResourceName:      "mssql_user.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_user.test_import", "", "azure=false"),
+				ImportStateIdFunc: testAccImportStateId("mssql_user.test_import", "", "auth=login"),
 			},
 		},
 	})
@@ -73,14 +73,14 @@ func TestAccUser_Azure_ObjectIdImport(t *testing.T) {
 			{
 				ResourceName:      "mssql_user.test_import",
 				ImportState:       true,
-				ImportStateIdFunc: testAccImportStateId("mssql_user.test_import", "not-a-guid", "azure=true"),
+				ImportStateIdFunc: testAccImportStateId("mssql_user.test_import", "not-a-guid", "auth=azure_login"),
 				ExpectError:       regexp.MustCompile(`expected "object_id" to be a valid UUID`),
 			},
 			{
 				ResourceName:      "mssql_user.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_user.test_import", clientId, "azure=true"),
+				ImportStateIdFunc: testAccImportStateId("mssql_user.test_import", clientId, "auth=azure_login"),
 			},
 		},
 	})

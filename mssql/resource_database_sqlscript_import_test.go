@@ -39,7 +39,7 @@ func TestAccDatabaseSQLScript_Local_BasicImport(t *testing.T) {
 				ResourceName:       name,
 				ImportState:        true,
 				ImportStatePersist: true,
-				ImportStateId:      "mssql://localhost:1433/master/sqlscript/test_import?azure=false",
+				ImportStateId:      "mssql://localhost:1433/master/sqlscript/test_import?auth=login",
 				ImportStateCheck: func(states []*terraform.InstanceState) error {
 					if len(states) != 1 {
 						return fmt.Errorf("expected 1 imported resource, got %d", len(states))
@@ -82,14 +82,14 @@ func TestAccDatabaseSQLScript_Local_InvalidIdImport(t *testing.T) {
 				Config:        testAccCheckDatabaseSQLScript(t, "test_import_invalid", "login", map[string]interface{}{"database": "master", "create_script": testCreateScript, "delete_script": testDeleteScript}),
 				ResourceName:  "mssql_database_sqlscript.test_import_invalid",
 				ImportState:   true,
-				ImportStateId: "mssql://localhost:1433/master/script/test_import_invalid?azure=false",
+				ImportStateId: "mssql://localhost:1433/master/script/test_import_invalid?auth=login",
 				ExpectError:   regexp.MustCompile(`invalid ID format`),
 			},
 			{
 				Config:        testAccCheckDatabaseSQLScript(t, "test_import_invalid", "login", map[string]interface{}{"database": "master", "create_script": testCreateScript, "delete_script": testDeleteScript}),
 				ResourceName:  "mssql_database_sqlscript.test_import_invalid",
 				ImportState:   true,
-				ImportStateId: "mssql://localhost:1433/no_such_db/sqlscript/test_import_invalid?azure=false",
+				ImportStateId: "mssql://localhost:1433/no_such_db/sqlscript/test_import_invalid?auth=login",
 				ExpectError:   regexp.MustCompile(`database \[no_such_db\] does not exist`),
 			},
 		},

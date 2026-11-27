@@ -27,7 +27,7 @@ func TestAccEntraIDLogin_Azure_BasicImport(t *testing.T) {
 				ResourceName:      "mssql_entraid_login.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_entraid_login.test_import", "", "azure=true"),
+				ImportStateIdFunc: testAccImportStateId("mssql_entraid_login.test_import", "", "auth=azure_login"),
 			},
 		},
 	})
@@ -50,14 +50,14 @@ func TestAccEntraIDLogin_Azure_ObjectIdImport(t *testing.T) {
 			{
 				ResourceName:      "mssql_entraid_login.test_import",
 				ImportState:       true,
-				ImportStateIdFunc: testAccImportStateId("mssql_entraid_login.test_import", "not-a-guid", "azure=true"),
+				ImportStateIdFunc: testAccImportStateId("mssql_entraid_login.test_import", "not-a-guid", "auth=azure_login"),
 				ExpectError:       regexp.MustCompile(`expected "object_id" to be a valid UUID`),
 			},
 			{
 				ResourceName:      "mssql_entraid_login.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_entraid_login.test_import", objectId, "azure=true"),
+				ImportStateIdFunc: testAccImportStateId("mssql_entraid_login.test_import", objectId, "auth=azure_login"),
 			},
 		},
 	})

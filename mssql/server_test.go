@@ -123,7 +123,51 @@ func TestServerFromId_AuthError_ClientSecret(t *testing.T) {
 }
 
 func TestServerFromId_AuthError_Azure(t *testing.T) {
-	testServerFromIdAuthError(t, "?auth=default_chain&azure=true", "azure cannot be used with auth")
+	testServerFromIdAuthError(t, "?azure=false", "azure in the import ID is replaced by auth=login or auth=azure_login")
+}
+
+func TestServerFromId_AuthError_PasswordWithAzureLogin(t *testing.T) {
+	testServerFromIdAuthError(t, "?auth=azure_login&password=x", "password cannot be used with auth=azure_login")
+}
+
+func TestServerFromId_AuthError_LoginWithoutCredentials(t *testing.T) {
+	testServerFromIdAuthError(t, "?auth=login", "auth=login requires MSSQL_USERNAME and MSSQL_PASSWORD")
+}
+
+// testServerFromIdLoginBlock checks that the import ID query, with both the login and the azure_login
+// environment variables set, chooses only the expected block of the two.
+func testServerFromIdLoginBlock(t *testing.T, query, block, other string) {
+	clearLoginEnv(t)
+	for env, value := range map[string]string{"MSSQL_USERNAME": "sa", "MSSQL_PASSWORD": "secret", "MSSQL_TENANT_ID": "tenant", "MSSQL_CLIENT_ID": "client", "MSSQL_CLIENT_SECRET": "secret"} {
+		t.Setenv(env, value)
+	}
+
+	server, _, err := serverFromId(testImportId + query)
+	if err != nil {
+		t.Fatalf("serverFromId returned error: %v", err)
+	}
+	if b, ok := server[0][block].([]map[string]interface{}); !ok || len(b) != 1 {
+		t.Errorf("expected one %s block, got %#v", block, server[0][block])
+	}
+	if b, ok := server[0][other].([]map[string]interface{}); ok && b != nil {
+		t.Errorf("%s should not be set, got %#v", other, b)
+	}
+}
+
+func TestServerFromId_Auth_Login(t *testing.T) {
+	testServerFromIdLoginBlock(t, "?auth=login", "login", "azure_login")
+}
+
+func TestServerFromId_Auth_AzureLogin(t *testing.T) {
+	testServerFromIdLoginBlock(t, "?auth=azure_login", "azure_login", "login")
+}
+
+func TestServerFromId_WithoutAuth_PrefersAzureLogin(t *testing.T) {
+	testServerFromIdLoginBlock(t, "", "azure_login", "login")
+}
+
+func TestServerFromId_WithoutAuth_LoginInId(t *testing.T) {
+	testServerFromIdLoginBlock(t, "?username=other&password=x", "login", "azure_login")
 }
 
 func TestServerFromId_AuthError_InvalidCredentialType(t *testing.T) {
