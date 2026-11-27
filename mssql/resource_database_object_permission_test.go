@@ -1,7 +1,6 @@
 package mssql
 
 import (
-	"encoding/base64"
 	"fmt"
 	"os"
 	"sort"
@@ -380,8 +379,7 @@ func testAccCheckDatabaseObjectPermission(t *testing.T, name string, login strin
 					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
 				}
 				database      = "{{ .database }}"
-				sqlscript     = "{{ .sqlscript }}"
-				verify_object = "{{ .object_type }} dbo.{{ .object_name }}"
+				create_script = "{{ .create_script }}"
 			}
 			resource "mssql_database_object_permission" "{{ .name }}" {
 				server {
@@ -422,7 +420,7 @@ func testAccCheckDatabaseObjectPermission(t *testing.T, name string, login strin
 	default:
 		t.Fatalf("object_type expected to be one of 'TABLE', 'PROCEDURE', got %v", data["object_type"])
 	}
-	data["sqlscript"] = base64.StdEncoding.EncodeToString([]byte(script))
+	data["create_script"] = script
 	data["name"] = name
 	data["login"] = login
 	switch login {

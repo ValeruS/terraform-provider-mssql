@@ -2,48 +2,31 @@ package sql
 
 import (
 	"context"
-	"database/sql"
-	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/pkg/errors"
 )
 
-// DataBaseExecuteScript executes a SQL script in the specified database
+// DataBaseExecuteScript executes a SQL script in the specified database.
+// The batches of the script are run in order on a single connection, so session state
+// such as #temp tables and SET options is kept between them.
 func (c *Connector) DataBaseExecuteScript(ctx context.Context, database string, script string) error {
-	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(script)), "SELECT") {
-		var exists int
-		err := c.
-			setDatabase(&database).
-			QueryRowContext(ctx, script,
-				func(r *sql.Row) error {
-					return r.Scan(&exists)
-				},
-			)
-		if err == sql.ErrNoRows {
-			return fmt.Errorf("no rows returned from verification query")
-		}
+	db, err := c.setDatabase(&database).db()
+	if err != nil {
 		return err
 	}
+	defer db.Close()
 
-	// Split the script into batches
-	batches := splitBatches(script)
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
 
-	// Execute each batch
-	for _, batch := range batches {
-		// Prepare the dynamic SQL execution command for this batch
-		cmd := `DECLARE @stmt nvarchar(max)
-				SET @stmt = @script
-				EXEC sp_executesql @stmt`
-
-		// Execute the batch
-		err := c.
-			setDatabase(&database).
-			ExecContext(ctx, cmd,
-				sql.Named("script", batch),
-				sql.Named("database", database),
-			)
-		if err != nil {
+	for _, batch := range splitBatches(script) {
+		if _, err := conn.ExecContext(ctx, batch); err != nil {
 			return errors.Wrapf(err, "failed to execute batch: %s", truncateString(batch, 100))
 		}
 	}
@@ -51,33 +34,37 @@ func (c *Connector) DataBaseExecuteScript(ctx context.Context, database string, 
 	return nil
 }
 
-// splitBatches splits a SQL script into individual batches based on GO statements
+// goSeparator matches a batch separator line: GO, optionally followed by a repeat count and a comment.
+var goSeparator = regexp.MustCompile(`(?i)^\s*GO(?:\s+(\d+))?\s*(?:--.*)?$`)
+
+// splitBatches splits a SQL script into batches on GO lines. "GO n" runs the preceding batch n times.
 func splitBatches(script string) []string {
-	// First normalize line endings
 	script = strings.ReplaceAll(script, "\r\n", "\n")
 
 	var batches []string
-	lines := strings.Split(script, "\n")
-	currentBatch := []string{}
+	var currentBatch []string
 
-	for _, line := range lines {
-		trimmedLine := strings.TrimSpace(line)
-
-		// Check if the line is a GO statement (case insensitive, allowing for GO n syntax)
-		if goMatch := strings.HasPrefix(strings.ToUpper(trimmedLine), "GO"); goMatch {
-			// If we have statements in the current batch, add them
-			if batchContent := strings.TrimSpace(strings.Join(currentBatch, "\n")); batchContent != "" {
-				batches = append(batches, batchContent)
-			}
-			// Reset the current batch
-			currentBatch = []string{}
+	for _, line := range strings.Split(script, "\n") {
+		match := goSeparator.FindStringSubmatch(line)
+		if match == nil {
+			currentBatch = append(currentBatch, line)
 			continue
 		}
 
-		currentBatch = append(currentBatch, line)
+		if batchContent := strings.TrimSpace(strings.Join(currentBatch, "\n")); batchContent != "" {
+			count := 1
+			if match[1] != "" {
+				if n, err := strconv.Atoi(match[1]); err == nil && n > 0 {
+					count = n
+				}
+			}
+			for i := 0; i < count; i++ {
+				batches = append(batches, batchContent)
+			}
+		}
+		currentBatch = nil
 	}
 
-	// Add the last batch if it's not empty
 	if batchContent := strings.TrimSpace(strings.Join(currentBatch, "\n")); batchContent != "" {
 		batches = append(batches, batchContent)
 	}

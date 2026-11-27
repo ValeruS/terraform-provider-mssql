@@ -188,12 +188,6 @@ func testServerBlockCredentialsChangeIsInPlace(t *testing.T, name string) {
 		t.Fatal("resource has a server block but no update")
 	}
 
-	// Values for attributes whose CustomizeDiff checks their format.
-	overrides := map[string]string{
-		sqlscriptProp:    "Q1JFQVRFIFRBQkxFIFVzZXJzIChpZCBpbnQp", // base64 of "CREATE TABLE Users (id int)"
-		verifyObjectProp: "TABLE Users",
-	}
-
 	attributes := map[string]string{"id": "x"}
 	config := map[string]interface{}{}
 	// Set the required top-level attributes in state and config, so that the
@@ -204,12 +198,8 @@ func testServerBlockCredentialsChangeIsInPlace(t *testing.T, name string) {
 		}
 		switch s.Type {
 		case schema.TypeString:
-			value := "value"
-			if v, ok := overrides[k]; ok {
-				value = v
-			}
-			attributes[k] = value
-			config[k] = value
+			attributes[k] = "value"
+			config[k] = "value"
 		case schema.TypeInt:
 			attributes[k] = "1"
 			config[k] = 1
