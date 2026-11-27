@@ -66,10 +66,11 @@ func resourceUser() *schema.Resource {
 				ValidateFunc:  validate.SQLIdentifier,
 			},
 			passwordProp: {
-				Type:         schema.TypeString,
-				Optional:     true,
-				Sensitive:    true,
-				ValidateFunc: validate.SQLIdentifierPassword,
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				ValidateFunc:  validate.SQLIdentifierPassword,
+				ConflictsWith: []string{objectIdProp},
 			},
 			passwordWoProp: {
 				Type:          schema.TypeString,

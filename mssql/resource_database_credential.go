@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/pkg/errors"
 )
 
@@ -50,14 +51,14 @@ func resourceDatabaseCredential() *schema.Resource {
 				Type:         schema.TypeString,
 				Optional:     true,
 				Sensitive:    true,
-				ValidateFunc: validate.SQLIdentifierPassword,
+				ValidateFunc: validation.StringLenBetween(1, 4000),
 			},
 			secretWoProp: {
 				Type:          schema.TypeString,
 				Optional:      true,
 				Sensitive:     true,
 				WriteOnly:     true,
-				ValidateFunc:  validate.SQLIdentifierPassword,
+				ValidateFunc:  validation.StringLenBetween(1, 4000),
 				ConflictsWith: []string{secretProp},
 				RequiredWith:  []string{secretWoVersionProp},
 			},

@@ -72,6 +72,10 @@ func resourceAzureExternalDatasource() *schema.Resource {
 			},
 		},
 		CustomizeDiff: func(ctx context.Context, data *schema.ResourceDiff, m interface{}) error {
+			// Values that come from other resources may be unknown until apply
+			if !data.NewValueKnown(typeStrProp) || !data.NewValueKnown(rdatabasenameProp) {
+				return nil
+			}
 			typeStr := data.Get(typeStrProp).(string)
 			rdatabasename := data.Get(rdatabasenameProp).(string)
 
