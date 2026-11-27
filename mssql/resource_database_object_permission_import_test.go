@@ -24,7 +24,7 @@ func TestAccDatabaseObjectPermission_Local_BasicImport(t *testing.T) {
 				ResourceName:      "mssql_database_object_permission.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_database_object_permission.test_import", "", "azure=false"),
+				ImportStateIdFunc: testAccImportStateId("mssql_database_object_permission.test_import", "", "auth=login"),
 			},
 		},
 	})
@@ -46,7 +46,7 @@ func TestAccDatabaseObjectPermission_Azure_BasicImport(t *testing.T) {
 				ResourceName:      "mssql_database_object_permission.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_database_object_permission.test_import", "", "azure=true"),
+				ImportStateIdFunc: testAccImportStateId("mssql_database_object_permission.test_import", "", "auth=azure_login"),
 			},
 		},
 	})
@@ -69,7 +69,7 @@ func TestAccDatabaseObjectPermission_Local_ColumnImport(t *testing.T) {
 				ResourceName:      "mssql_database_object_permission.test_import",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccImportStateId("mssql_database_object_permission.test_import", "", "azure=false"),
+				ImportStateIdFunc: testAccImportStateId("mssql_database_object_permission.test_import", "", "auth=login"),
 			},
 		},
 	})

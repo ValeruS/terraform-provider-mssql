@@ -257,7 +257,7 @@ func templateToString(name, text string, data interface{}) (string, error) {
 	return doc.String(), nil
 }
 
-// testAccImportStateId returns the ID of resource with query appended, e.g. "azure=true"
+// testAccImportStateId returns the ID of resource with query appended, e.g. "auth=azure_login"
 // or "auth=default_chain".
 // testAccImportStateId returns the import ID of resource, with path appended as an
 // extra path segment when it is not empty, followed by the query.

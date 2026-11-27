@@ -93,21 +93,37 @@ The following attributes are exported:
 
 Before importing `mssql_login`, you must configure the authentication to your SQL Server:
 
-1. Using Azure AD authentication, you must set the following environment variables: `MSSQL_TENANT_ID`, `MSSQL_CLIENT_ID` and `MSSQL_CLIENT_SECRET`.
-2. Using SQL authentication, you must set the following environment variables: `MSSQL_USERNAME` and `MSSQL_PASSWORD`.
-3. Using `azuread_default_chain_auth`, add `auth=default_chain` to the import ID, together with `credential_type=<value>` or `use_oidc=true` when the configuration sets them. The `MSSQL_*` environment variables are not used.
-4. Using `azuread_managed_identity_auth`, add `auth=managed_identity` to the import ID, together with `user_id=<id>` for a user-assigned identity. The `MSSQL_*` environment variables are not used.
+1. Using `login`, add `auth=login` to the import ID, and set the `MSSQL_USERNAME` and `MSSQL_PASSWORD` environment variables.
+2. Using `azure_login`, add `auth=azure_login` to the import ID, and set the `MSSQL_TENANT_ID`, `MSSQL_CLIENT_ID` and `MSSQL_CLIENT_SECRET` environment variables.
+3. Using `azuread_default_chain_auth`, add `auth=default_chain` to the import ID, together with `credential_type=<value>` or `use_oidc=true` when the configuration sets them. The `MSSQL_*` environment variables are not used, except `MSSQL_LOGIN_PASSWORD`.
+4. Using `azuread_managed_identity_auth`, add `auth=managed_identity` to the import ID, together with `user_id=<id>` for a user-assigned identity. The `MSSQL_*` environment variables are not used, except `MSSQL_LOGIN_PASSWORD`.
+
+Without `auth`, the environment variables choose the block: `azure_login` when `MSSQL_TENANT_ID`, `MSSQL_CLIENT_ID` and `MSSQL_CLIENT_SECRET` are set, otherwise `login`.
 
 The authentication in the import ID must match the `server` block of the configuration, otherwise the next plan shows a change to the `server` block.
 
-After that you can import the SQL Server login using the server URL and login name, e.g.
+The password of a login cannot be read back from the server, so the import takes it from the configuration it is used with:
+
+* With `password`, set the password in the `MSSQL_LOGIN_PASSWORD` environment variable and add `/password` after the login name. The password is checked against the login, then saved in the state.
+* With `password_wo`, add `/password_wo_version/` after the login name, followed by the `password_wo_version` of the configuration. Only the version is saved in the state, and `MSSQL_LOGIN_PASSWORD` is not used.
+
+The login is not changed by the import. When the imported values match the configuration, the next plan shows no changes. Without `/password` or `/password_wo_version`, the next plan sets the password from the configuration.
+
+After that you can import the SQL Server login using the server URL and login name. With `password`:
 
 ```shell
-terraform import mssql_login.example 'mssql://example-sql-server.database.windows.net/login/login_name'
+export MSSQL_LOGIN_PASSWORD='valueIsH8kd$¡'
+terraform import mssql_login.example 'mssql://example-sql-server.database.windows.net/login/login_name/password'
+```
+
+With `password_wo` and `password_wo_version = 1`:
+
+```shell
+terraform import mssql_login.example 'mssql://example-sql-server.database.windows.net/login/login_name/password_wo_version/1'
 ```
 
 Using `azuread_default_chain_auth` with `credential_type = "az_cli"`:
 
 ```shell
-terraform import mssql_login.example 'mssql://example-sql-server.database.windows.net/login/login_name?auth=default_chain&credential_type=az_cli'
+terraform import mssql_login.example 'mssql://example-sql-server.database.windows.net/login/login_name/password?auth=default_chain&credential_type=az_cli'
 ```

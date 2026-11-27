@@ -2,6 +2,8 @@ package mssql
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
@@ -101,6 +103,7 @@ type LoginConnector interface {
 	GetLogin(ctx context.Context, name string) (*model.Login, error)
 	UpdateLogin(ctx context.Context, name, password, defaultDatabase, defaultLanguage string) error
 	DeleteLogin(ctx context.Context, name string) error
+	CheckLoginPassword(ctx context.Context, name, password string) (bool, error)
 }
 
 func resourceLoginCreate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -266,9 +269,20 @@ func resourceLoginImport(ctx context.Context, data *schema.ResourceData, meta in
 		return nil, err
 	}
 
+	// login/loginname, login/loginname/password or login/loginname/password_wo_version/<version>
 	parts := strings.Split(u.Path, "/")
-	if len(parts) != 3 {
-		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/login/loginname', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
+	var withPassword bool
+	var woVersion int
+	switch {
+	case len(parts) == 3 && parts[2] != "":
+	case len(parts) == 4 && parts[2] != "" && parts[3] == passwordProp:
+		withPassword = true
+	case len(parts) == 5 && parts[2] != "" && parts[3] == passwordWoVersionProp:
+		if woVersion, err = strconv.Atoi(parts[4]); err != nil || woVersion < 1 {
+			return nil, errors.Errorf("invalid ID format. Expected a password_wo_version of 1 or more, got: %s", parts[4])
+		}
+	default:
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/login/loginname[/password]' or 'mssql://server:port/login/loginname/password_wo_version/<version>', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(loginNameProp, parts[2]); err != nil {
 		return nil, err
@@ -290,6 +304,31 @@ func resourceLoginImport(ctx context.Context, data *schema.ResourceData, meta in
 
 	if login == nil {
 		return nil, errors.Errorf("no login [%s] found for import", loginName)
+	}
+
+	if withPassword {
+		// The password cannot be read back from the server: it is taken from MSSQL_LOGIN_PASSWORD,
+		// and checked against the login before it is saved in the state
+		password := os.Getenv("MSSQL_LOGIN_PASSWORD")
+		if password == "" {
+			return nil, errors.New("set the password of the login in the MSSQL_LOGIN_PASSWORD environment variable")
+		}
+		valid, err := connector.CheckLoginPassword(ctx, loginName, password)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to check the password of login [%s]", loginName)
+		}
+		if !valid {
+			return nil, errors.Errorf("MSSQL_LOGIN_PASSWORD is not the password of login [%s]", loginName)
+		}
+		if err = data.Set(passwordProp, password); err != nil {
+			return nil, err
+		}
+	}
+	if woVersion > 0 {
+		// password_wo is never stored in the state, only its version
+		if err = data.Set(passwordWoVersionProp, woVersion); err != nil {
+			return nil, err
+		}
 	}
 
 	if err = data.Set(principalIdProp, login.PrincipalID); err != nil {
