@@ -27,7 +27,7 @@ const (
 )
 
 var (
-	defaultTimeout = schema.DefaultTimeout(30 * time.Second)
+	defaultTimeout = schema.DefaultTimeout(5 * time.Minute)
 )
 
 func New(version, commit string) func() *schema.Provider {
@@ -112,7 +112,7 @@ func newLogger(isDebug bool) *zerolog.Logger {
 	var writer io.Writer = nil
 	logLevel := zerolog.Disabled
 	if isDebug {
-		f, err := os.OpenFile(providerLogFile, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0644)
+		f, err := os.OpenFile(providerLogFile, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0600)
 		if err != nil {
 			log.Err(err).Msg("error opening file")
 		}

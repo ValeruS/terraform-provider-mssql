@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
@@ -105,7 +106,8 @@ type Connector struct {
 	// FedauthCredential is the fedauth value used instead of ActiveDirectoryDefault, if set.
 	FedauthCredential string
 	Timeout           time.Duration `json:"timeout,omitempty"`
-	Token             string
+	// credential is created on the first connection and reused, so its token is cached
+	credential azcore.TokenCredential
 }
 
 type LoginUser struct {
@@ -274,25 +276,28 @@ func (c *Connector) userPassword() *url.Userinfo {
 func (c *Connector) tokenProvider() (string, error) {
 	const resourceID = "https://database.windows.net/"
 
-	admin := c.AzureLogin
-	cred, err := azidentity.NewClientSecretCredential(
-		admin.TenantID,
-		admin.ClientID,
-		admin.ClientSecret,
-		nil,
-	)
-	if err != nil {
-		return "", fmt.Errorf("failed to create credential: %v", err)
+	if c.credential == nil {
+		admin := c.AzureLogin
+		cred, err := azidentity.NewClientSecretCredential(
+			admin.TenantID,
+			admin.ClientID,
+			admin.ClientSecret,
+			nil,
+		)
+		if err != nil {
+			return "", fmt.Errorf("failed to create credential: %v", err)
+		}
+		c.credential = cred
 	}
 
-	token, err := cred.GetToken(context.Background(), policy.TokenRequestOptions{
+	ctx, cancel := context.WithTimeout(context.Background(), c.Timeout)
+	defer cancel()
+	token, err := c.credential.GetToken(ctx, policy.TokenRequestOptions{
 		Scopes: []string{resourceID + "/.default"},
 	})
 	if err != nil {
 		return "", fmt.Errorf("failed to get token: %v", err)
 	}
-
-	c.Token = token.Token
 
 	return token.Token, nil
 }
@@ -316,13 +321,18 @@ func (c *Connector) oidcGetAssertion(ctx context.Context) (string, error) {
 func (c *Connector) oidcTokenProvider() (string, error) {
 	const resourceID = "https://database.windows.net/"
 
-	oidc := c.FedauthOIDC
-	cred, err := azidentity.NewClientAssertionCredential(oidc.TenantID, oidc.ClientID, c.oidcGetAssertion, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to create federated credential: %v", err)
+	if c.credential == nil {
+		oidc := c.FedauthOIDC
+		cred, err := azidentity.NewClientAssertionCredential(oidc.TenantID, oidc.ClientID, c.oidcGetAssertion, nil)
+		if err != nil {
+			return "", fmt.Errorf("failed to create federated credential: %v", err)
+		}
+		c.credential = cred
 	}
 
-	token, err := cred.GetToken(context.Background(), policy.TokenRequestOptions{
+	ctx, cancel := context.WithTimeout(context.Background(), c.Timeout)
+	defer cancel()
+	token, err := c.credential.GetToken(ctx, policy.TokenRequestOptions{
 		Scopes: []string{resourceID + "/.default"},
 	})
 	if err != nil {
