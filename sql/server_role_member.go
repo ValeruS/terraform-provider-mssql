@@ -44,14 +44,15 @@ func (c *Connector) GetServerRoleMember(ctx context.Context, roleName string, ma
 	if len(managedMembers) == 0 {
 		return &model.ServerRoleMember{RoleName: roleName, Members: inRole}, nil
 	}
-	managedSet := make(map[string]struct{}, len(managedMembers))
+	// Login names are case-insensitive: keep the spelling used in the configuration
+	managedSet := make(map[string]string, len(managedMembers))
 	for _, m := range managedMembers {
-		managedSet[m] = struct{}{}
+		managedSet[strings.ToLower(m)] = m
 	}
 	var members []string
 	for _, name := range inRole {
-		if _, ok := managedSet[name]; ok {
-			members = append(members, name)
+		if m, ok := managedSet[strings.ToLower(name)]; ok {
+			members = append(members, m)
 		}
 	}
 	return &model.ServerRoleMember{RoleName: roleName, Members: members}, nil

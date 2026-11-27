@@ -71,7 +71,8 @@ func (c *Connector) GetUser(ctx context.Context, database, username string) (*mo
 			},
 			sql.Named("sid", sid),
 		)
-		if err != nil {
+		// No login with this SID: the user is orphaned, its login was dropped
+		if err != nil && err != sql.ErrNoRows {
 			return nil, err
 		}
 	}
@@ -84,7 +85,8 @@ func (c *Connector) GetUser(ctx context.Context, database, username string) (*mo
 			},
 			sql.Named("sid", sid),
 		)
-		if err != nil {
+		// No login with this SID: the user is orphaned, its login was dropped
+		if err != nil && err != sql.ErrNoRows {
 			return nil, err
 		}
 	}

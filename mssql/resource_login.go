@@ -62,6 +62,10 @@ func resourceLogin() *schema.Resource {
 				Optional: true,
 				ForceNew: true,
 				Computed: true,
+				// The SID is read back in upper case hex, as 0x1A2B...
+				DiffSuppressFunc: func(k, old, new string, data *schema.ResourceData) bool {
+					return strings.EqualFold(old, new)
+				},
 			},
 			defaultDatabaseProp: {
 				Type:     schema.TypeString,
