@@ -263,7 +263,7 @@ func resourceLoginImport(ctx context.Context, data *schema.ResourceData, meta in
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 3 {
-		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/login/loginname', got: %s", data.Id())
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/login/loginname', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(loginNameProp, parts[2]); err != nil {
 		return nil, err

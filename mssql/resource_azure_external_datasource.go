@@ -279,7 +279,7 @@ func resourceAzureExternalDatasourceImport(ctx context.Context, data *schema.Res
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/externaldatasource/datasourcename', got: %s", data.Id())
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/externaldatasource/datasourcename', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err
