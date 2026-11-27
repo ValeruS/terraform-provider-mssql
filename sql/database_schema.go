@@ -8,10 +8,7 @@ import (
 )
 
 func (c *Connector) GetDatabaseSchema(ctx context.Context, database, schemaName string) (*model.DatabaseSchema, error) {
-	cmd := `SELECT
-				dp1.schema_id,
-				dp1.name,
-				dp1.principal_id,
+	cmd := `SELECT dp1.schema_id, dp1.name, dp1.principal_id,
 				CASE
 					WHEN @@VERSION LIKE 'Microsoft SQL Azure%'
 						AND @database = 'master'
@@ -46,11 +43,11 @@ func (c *Connector) CreateDatabaseSchema(ctx context.Context, database, schemaNa
 	cmd := `DECLARE @sql nvarchar(max);
 			IF @ownerName = 'dbo' OR @ownerName = ''
 				BEGIN
-					SET @sql = 'CREATE SCHEMA ' + @schemaName
+					SET @sql = 'CREATE SCHEMA ' + QuoteName(@schemaName)
 				END
 			ELSE
 				BEGIN
-					SET @sql = 'CREATE SCHEMA ' + @schemaName + ' AUTHORIZATION ' + @ownerName
+					SET @sql = 'CREATE SCHEMA ' + QuoteName(@schemaName) + ' AUTHORIZATION ' + QuoteName(@ownerName)
 				END
 			EXEC (@sql);`
 
@@ -70,15 +67,15 @@ func (c *Connector) DeleteDatabaseSchema(ctx context.Context, database, schemaNa
 			IF @@VERSION LIKE 'Microsoft SQL Azure%' AND @database = 'master'
 				BEGIN
 					SET @stmt = 'IF EXISTS (SELECT 1 FROM [sys].[schemas] WHERE [name] = ' + QuoteName(@schemaName, '''') + ') ' +
-								'DROP SCHEMA ' + @schemaName
+								'DROP SCHEMA ' + QuoteName(@schemaName)
 				END
 			ELSE
 				BEGIN
 					SET @sql =  'IF EXISTS (SELECT 1 FROM [sys].[schemas] dp1 INNER JOIN [sys].[database_principals] dp2 ON dp1.principal_id = dp2.principal_id AND dp1.name = ' + QuoteName(@schemaName, '''') + ') ' +
-								'ALTER AUTHORIZATION ON SCHEMA:: [' + @schemaName + '] TO [' + @user_name + ']'
+								'ALTER AUTHORIZATION ON SCHEMA::' + QuoteName(@schemaName) + ' TO ' + QuoteName(@user_name)
 					EXEC sp_executesql @sql;
 					SET @stmt = 'IF EXISTS (SELECT 1 FROM [sys].[schemas] WHERE [name] = ' + QuoteName(@schemaName, '''') + ') ' +
-								'DROP SCHEMA ' + @schemaName
+								'DROP SCHEMA ' + QuoteName(@schemaName)
 				END
 			EXEC (@stmt)`
 
@@ -96,7 +93,7 @@ func (c *Connector) UpdateDatabaseSchema(ctx context.Context, database string, s
 				BEGIN
 					SET @ownerName = (SELECT USER_NAME())
 				END
-			SET @sql = 'ALTER AUTHORIZATION ON SCHEMA:: [' + @schemaName + '] TO [' + @ownerName + ']'
+			SET @sql = 'ALTER AUTHORIZATION ON SCHEMA::' + QuoteName(@schemaName) + ' TO ' + QuoteName(@ownerName)
 			EXEC (@sql)`
 
 	return c.

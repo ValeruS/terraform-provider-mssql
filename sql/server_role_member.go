@@ -13,9 +13,14 @@ import (
 func (c *Connector) GetServerRoleMember(ctx context.Context, roleName string, managedMembers []string) (*model.ServerRoleMember, error) {
 	cmd := `SELECT COALESCE(sp.name, sql_logins.name) AS name
 			FROM [sys].[server_role_members] srm
-			INNER JOIN [sys].[server_principals] role ON srm.role_principal_id = role.principal_id AND role.type = 'R' AND role.name = @roleName
-			LEFT JOIN [sys].[server_principals] sp ON srm.member_principal_id = sp.principal_id
-			LEFT JOIN [sys].[sql_logins] sql_logins ON srm.member_principal_id = sql_logins.principal_id
+			INNER JOIN [sys].[server_principals] role
+				ON srm.role_principal_id = role.principal_id
+				AND role.type = 'R'
+				AND role.name = @roleName
+			LEFT JOIN [sys].[server_principals] sp
+				ON srm.member_principal_id = sp.principal_id
+			LEFT JOIN [sys].[sql_logins] sql_logins
+				ON srm.member_principal_id = sql_logins.principal_id
 			WHERE COALESCE(sp.name, sql_logins.name) IS NOT NULL`
 	var inRole []string
 	err := c.
@@ -60,7 +65,7 @@ func (c *Connector) CreateServerRoleMember(ctx context.Context, roleName string,
 			FETCH NEXT FROM member_cur INTO @member_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = 'ALTER SERVER ROLE ' + @roleName + ' ADD MEMBER ' + @member_name
+					SET @stmt = 'ALTER SERVER ROLE ' + QuoteName(@roleName) + ' ADD MEMBER ' + QuoteName(@member_name)
 					EXEC (@stmt)
 					FETCH NEXT FROM member_cur INTO @member_name
 				END
@@ -82,7 +87,7 @@ func (c *Connector) UpdateServerRoleMember(ctx context.Context, roleName string,
 			FETCH NEXT FROM member_cur INTO @member_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = 'ALTER SERVER ROLE ' + @roleName + ' ' + @changeType + ' MEMBER ' + @member_name
+					SET @stmt = 'ALTER SERVER ROLE ' + QuoteName(@roleName) + ' ' + @changeType + ' MEMBER ' + QuoteName(@member_name)
 					EXEC (@stmt)
 					FETCH NEXT FROM member_cur INTO @member_name
 				END
@@ -105,7 +110,7 @@ func (c *Connector) DeleteServerRoleMember(ctx context.Context, roleName string,
 			FETCH NEXT FROM member_cur INTO @member_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = 'ALTER SERVER ROLE ' + @roleName + ' DROP MEMBER ' + @member_name
+					SET @stmt = 'ALTER SERVER ROLE ' + QuoteName(@roleName) + ' DROP MEMBER ' + QuoteName(@member_name)
 					EXEC (@stmt)
 					FETCH NEXT FROM member_cur INTO @member_name
 				END

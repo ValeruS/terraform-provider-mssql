@@ -10,8 +10,10 @@ import (
 func (c *Connector) GetServerRole(ctx context.Context, roleName string) (*model.ServerRole, error) {
 	cmd := `SELECT dp2.principal_id, dp2.name, dp2.owning_principal_id, dp1.name AS ownerName
 			FROM [sys].[server_principals] dp1
-			INNER JOIN [sys].[server_principals] dp2 ON dp1.principal_id = dp2.owning_principal_id
-			WHERE dp2.type = 'R' AND dp2.name = @roleName`
+			INNER JOIN [sys].[server_principals] dp2
+				ON dp1.principal_id = dp2.owning_principal_id
+			WHERE dp2.type = 'R'
+				AND dp2.name = @roleName`
 	var role model.ServerRole
 	err := c.
 		QueryRowContext(ctx, cmd,
@@ -78,7 +80,7 @@ func (c *Connector) UpdateServerRoleOwner(ctx context.Context, roleName string, 
 				BEGIN
 					SET @ownerName = (SELECT SUSER_SNAME())
 				END
-			SET @sql = 'ALTER AUTHORIZATION ON SERVER ROLE:: [' + @roleName + '] TO [' + @ownerName + ']'
+			SET @sql = 'ALTER AUTHORIZATION ON SERVER ROLE::' + QuoteName(@roleName) + ' TO ' + QuoteName(@ownerName)
 			EXEC (@sql)`
 
 	return c.

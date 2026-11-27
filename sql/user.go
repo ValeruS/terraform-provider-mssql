@@ -167,14 +167,14 @@ func (c *Connector) CreateUser(ctx context.Context, database string, user *model
 			EXEC sp_releaseapplock @Resource = 'create_func';
 			COMMIT TRANSACTION;
 			SET @stmt = @stmt + '; ' +
-									'DECLARE role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name COLLATE SQL_Latin1_General_CP1_CI_AS IN (SELECT value FROM String_Split(' + QuoteName(@roles, '''') + ', '',''));' +
+									'DECLARE role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name COLLATE SQL_Latin1_General_CP1_CI_AS IN (SELECT value FROM String_Split(''' + REPLACE(@roles, '''', '''''') + ''', '',''));' +
 									'DECLARE @role nvarchar(max);' +
 									'OPEN role_cur;' +
 									'FETCH NEXT FROM role_cur INTO @role;' +
 									'WHILE @@FETCH_STATUS = 0' +
 									'  BEGIN' +
 									'    DECLARE @sql nvarchar(max);' +
-									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' ADD MEMBER ' + QuoteName(@username) + ''';' +
+									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' ADD MEMBER ' + REPLACE(QuoteName(@username), '''', '''''') + ''';' +
 									'    EXEC (@sql);' +
 									'    FETCH NEXT FROM role_cur INTO @role;' +
 									'  END;' +
@@ -246,13 +246,13 @@ func (c *Connector) UpdateUser(ctx context.Context, database string, user *model
 			SET @stmt = @stmt + '; ' +
 									'DECLARE @sql nvarchar(max);' +
 									'DECLARE @role nvarchar(max);' +
-									'DECLARE del_role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name IN (SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm, ' + QuoteName(@database) + '.[sys].[database_principals] db WHERE drm.member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ') AND drm.role_principal_id = db.principal_id) AND name COLLATE SQL_Latin1_General_CP1_CI_AS NOT IN(SELECT value FROM String_Split(' + QuoteName(@roles, '''') + ', '',''));' +
-									'DECLARE add_role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name NOT IN (SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm, ' + QuoteName(@database) + '.[sys].[database_principals] db WHERE drm.member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ') AND drm.role_principal_id = db.principal_id) AND name COLLATE SQL_Latin1_General_CP1_CI_AS IN(SELECT value FROM String_Split(' + QuoteName(@roles, '''') + ', '',''));' +
+									'DECLARE del_role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name IN (SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm, ' + QuoteName(@database) + '.[sys].[database_principals] db WHERE drm.member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ') AND drm.role_principal_id = db.principal_id) AND name COLLATE SQL_Latin1_General_CP1_CI_AS NOT IN(SELECT value FROM String_Split(''' + REPLACE(@roles, '''', '''''') + ''', '',''));' +
+									'DECLARE add_role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name NOT IN (SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm, ' + QuoteName(@database) + '.[sys].[database_principals] db WHERE drm.member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ') AND drm.role_principal_id = db.principal_id) AND name COLLATE SQL_Latin1_General_CP1_CI_AS IN(SELECT value FROM String_Split(''' + REPLACE(@roles, '''', '''''') + ''', '',''));' +
 									'OPEN del_role_cur;' +
 									'FETCH NEXT FROM del_role_cur INTO @role;' +
 									'WHILE @@FETCH_STATUS = 0' +
 									'  BEGIN' +
-									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' DROP MEMBER ' + QuoteName(@username) + ''';' +
+									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' DROP MEMBER ' + REPLACE(QuoteName(@username), '''', '''''') + ''';' +
 									'    EXEC (@sql);' +
 									'    FETCH NEXT FROM del_role_cur INTO @role;' +
 									'  END;' +
@@ -262,7 +262,7 @@ func (c *Connector) UpdateUser(ctx context.Context, database string, user *model
 									'FETCH NEXT FROM add_role_cur INTO @role;' +
 									'WHILE @@FETCH_STATUS = 0' +
 									'  BEGIN' +
-									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' ADD MEMBER ' + QuoteName(@username) + ''';' +
+									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' ADD MEMBER ' + REPLACE(QuoteName(@username), '''', '''''') + ''';' +
 									'    EXEC (@sql);' +
 									'    FETCH NEXT FROM add_role_cur INTO @role;' +
 									'  END;' +
@@ -294,7 +294,7 @@ func (c *Connector) DeleteUser(ctx context.Context, database, username string) e
 					WHILE @@FETCH_STATUS = 0
 						BEGIN
 							DECLARE @rolesql nvarchar(max)
-							SET @rolesql = 'ALTER AUTHORIZATION ON ROLE:: [' + @role + '] TO [' + @user_name + ']'
+							SET @rolesql = 'ALTER AUTHORIZATION ON ROLE::' + QuoteName(@role) + ' TO ' + QuoteName(@user_name)
 							EXEC (@rolesql)
 							FETCH NEXT FROM role_cur INTO @role
 						END
@@ -311,7 +311,7 @@ func (c *Connector) DeleteUser(ctx context.Context, database, username string) e
 					WHILE @@FETCH_STATUS = 0
 						BEGIN
 							DECLARE @schemasql nvarchar(max)
-							SET @schemasql = 'ALTER AUTHORIZATION ON SCHEMA:: [' + @schema + '] TO [' + @user_name + ']'
+							SET @schemasql = 'ALTER AUTHORIZATION ON SCHEMA::' + QuoteName(@schema) + ' TO ' + QuoteName(@user_name)
 							EXEC (@schemasql)
 							FETCH NEXT FROM schema_cur INTO @schema
 						END

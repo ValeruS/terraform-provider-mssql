@@ -8,10 +8,7 @@ import (
 )
 
 func (c *Connector) GetDatabaseRole(ctx context.Context, database, roleName string) (*model.DatabaseRole, error) {
-	cmd := `SELECT
-				dp2.principal_id,
-				dp2.name,
-				dp2.owning_principal_id,
+	cmd := `SELECT dp2.principal_id, dp2.name, dp2.owning_principal_id,
 				CASE
 					WHEN @@VERSION LIKE 'Microsoft SQL Azure%'
 						AND @database = 'master'
@@ -98,7 +95,7 @@ func (c *Connector) UpdateDatabaseRoleOwner(ctx context.Context, database string
 				BEGIN
 					SET @ownerName = (SELECT USER_NAME())
 				END
-			SET @sql = 'ALTER AUTHORIZATION ON ROLE:: [' + @roleName + '] TO [' + @ownerName + ']'
+			SET @sql = 'ALTER AUTHORIZATION ON ROLE::' + QuoteName(@roleName) + ' TO ' + QuoteName(@ownerName)
 			EXEC (@sql)`
 
 	return c.
