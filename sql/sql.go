@@ -159,12 +159,11 @@ func (c *Connector) QueryContext(ctx context.Context, query string, scanner func
 	}
 	defer rows.Close()
 
-	err = scanner(rows)
-	if err != nil {
+	if err = scanner(rows); err != nil {
 		return err
 	}
 
-	return nil
+	return rows.Err()
 }
 
 func (c *Connector) QueryRowContext(ctx context.Context, query string, scanner func(*sql.Row) error, args ...interface{}) error {

@@ -86,7 +86,6 @@ func (c *Connector) UpdateDatabaseSchemaPermission(ctx context.Context, database
 			DECLARE @applies nvarchar(10)
 			IF @changeType = 'GRANT' SET @applies = 'TO'
 			IF @changeType = 'REVOKE' SET @applies = 'FROM'
-			IF @applies IS NULL THROW 51000, 'invalid change type', 1
 			DECLARE perm_cur CURSOR FOR SELECT value FROM String_Split(@permissions, ',')
 			DECLARE @permission_name nvarchar(max)
 			OPEN perm_cur

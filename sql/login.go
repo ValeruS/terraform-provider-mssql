@@ -31,7 +31,7 @@ func (c *Connector) CreateLogin(ctx context.Context, name, password, sid, defaul
 						'WITH PASSWORD = ' + QuoteName(@password, '''')
 			IF NOT @sid = ''
 				BEGIN
-					SET @sql = @sql + ', SID = ' + CONVERT(VARCHAR(85), @sid, 1)
+					SET @sql = @sql + ', SID = ' + CONVERT(VARCHAR(172), CONVERT(VARBINARY(85), @sid, 1), 1)
 				END
 			IF @@VERSION NOT LIKE 'Microsoft SQL Azure%'
 				BEGIN
