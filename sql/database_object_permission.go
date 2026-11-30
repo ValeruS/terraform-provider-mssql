@@ -24,7 +24,7 @@ func (c *Connector) GetDatabaseObjectPermission(ctx context.Context, database, s
 				AND pe.class = 1
 				AND pe.major_id = o.object_id
 				AND pe.minor_id = ISNULL(c.column_id, 0)
-				AND pe.[state] = 'G'
+				AND pe.[state] IN ('G', 'W')
 			WHERE pr.name = @principalName AND s.name = @schemaName AND o.name = @objectName
 				AND (@columnName = '' OR c.column_id IS NOT NULL)`
 	found := false
@@ -102,14 +102,13 @@ func (c *Connector) UpdateDatabaseObjectPermission(ctx context.Context, database
 			DECLARE @applies nvarchar(10)
 			IF @changeType = 'GRANT' SET @applies = 'TO'
 			IF @changeType = 'REVOKE' SET @applies = 'FROM'
-			IF @applies IS NULL THROW 51000, 'invalid change type', 1
 			DECLARE perm_cur CURSOR FOR SELECT value FROM String_Split(@permissions, ',')
 			DECLARE @permission_name nvarchar(max)
 			OPEN perm_cur
 			FETCH NEXT FROM perm_cur INTO @permission_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = @changeType + ' ' + @permission_name + ' ON OBJECT::' + QuoteName(@schemaName) + '.' + QuoteName(@objectName) + @column + ' ' + @applies + ' ' + QuoteName(@principalName)
+					SET @stmt = @changeType + ' ' + @permission_name + ' ON OBJECT::' + QuoteName(@schemaName) + '.' + QuoteName(@objectName) + @column + ' ' + @applies + ' ' + QuoteName(@principalName) + CASE WHEN @changeType = 'REVOKE' THEN ' CASCADE' ELSE '' END
 					EXEC (@stmt)
 					FETCH NEXT FROM perm_cur INTO @permission_name
 				END
@@ -137,7 +136,7 @@ func (c *Connector) DeleteDatabaseObjectPermission(ctx context.Context, permissi
 			FETCH NEXT FROM perm_cur INTO @permission_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = 'REVOKE ' + @permission_name + ' ON OBJECT::' + QuoteName(@schemaName) + '.' + QuoteName(@objectName) + @column + ' FROM ' + QuoteName(@principalName)
+					SET @stmt = 'REVOKE ' + @permission_name + ' ON OBJECT::' + QuoteName(@schemaName) + '.' + QuoteName(@objectName) + @column + ' FROM ' + QuoteName(@principalName) + ' CASCADE'
 					EXEC (@stmt)
 					FETCH NEXT FROM perm_cur INTO @permission_name
 				END

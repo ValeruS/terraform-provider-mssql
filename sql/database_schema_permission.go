@@ -17,7 +17,7 @@ func (c *Connector) GetDatabaseSchemaPermission(ctx context.Context, database, s
 				ON pe.grantee_principal_id = pr.principal_id
 				AND pe.class = 3
 				AND pe.major_id = s.schema_id
-				AND pe.[state] = 'G'
+				AND pe.[state] IN ('G', 'W')
 			WHERE pr.name = @principalName AND s.name = @schemaName`
 	found := false
 	permsModel := model.DatabaseSchemaPermission{
@@ -86,14 +86,13 @@ func (c *Connector) UpdateDatabaseSchemaPermission(ctx context.Context, database
 			DECLARE @applies nvarchar(10)
 			IF @changeType = 'GRANT' SET @applies = 'TO'
 			IF @changeType = 'REVOKE' SET @applies = 'FROM'
-			IF @applies IS NULL THROW 51000, 'invalid change type', 1
 			DECLARE perm_cur CURSOR FOR SELECT value FROM String_Split(@permissions, ',')
 			DECLARE @permission_name nvarchar(max)
 			OPEN perm_cur
 			FETCH NEXT FROM perm_cur INTO @permission_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = @changeType + ' ' + @permission_name + ' ON SCHEMA::' + QuoteName(@schemaName) + ' ' + @applies + ' ' + QuoteName(@principalName)
+					SET @stmt = @changeType + ' ' + @permission_name + ' ON SCHEMA::' + QuoteName(@schemaName) + ' ' + @applies + ' ' + QuoteName(@principalName) + CASE WHEN @changeType = 'REVOKE' THEN ' CASCADE' ELSE '' END
 					EXEC (@stmt)
 					FETCH NEXT FROM perm_cur INTO @permission_name
 				END
@@ -118,7 +117,7 @@ func (c *Connector) DeleteDatabaseSchemaPermission(ctx context.Context, permissi
 			FETCH NEXT FROM perm_cur INTO @permission_name
 			WHILE @@FETCH_STATUS = 0
 				BEGIN
-					SET @stmt = 'REVOKE ' + @permission_name + ' ON SCHEMA::' + QuoteName(@schemaName) + ' FROM ' + QuoteName(@principalName)
+					SET @stmt = 'REVOKE ' + @permission_name + ' ON SCHEMA::' + QuoteName(@schemaName) + ' FROM ' + QuoteName(@principalName) + ' CASCADE'
 					EXEC (@stmt)
 					FETCH NEXT FROM perm_cur INTO @permission_name
 				END

@@ -214,7 +214,8 @@ func resourceDatabaseSchemaUpdate(ctx context.Context, data *schema.ResourceData
 
 func resourceDatabaseSchemaImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "schema", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -226,7 +227,7 @@ func resourceDatabaseSchemaImport(ctx context.Context, data *schema.ResourceData
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/schema/schemaname', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err

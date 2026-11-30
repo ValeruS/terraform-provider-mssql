@@ -66,10 +66,11 @@ func resourceUser() *schema.Resource {
 				ValidateFunc:  validate.SQLIdentifier,
 			},
 			passwordProp: {
-				Type:         schema.TypeString,
-				Optional:     true,
-				Sensitive:    true,
-				ValidateFunc: validate.SQLIdentifierPassword,
+				Type:          schema.TypeString,
+				Optional:      true,
+				Sensitive:     true,
+				ValidateFunc:  validate.SQLIdentifierPassword,
+				ConflictsWith: []string{objectIdProp},
 			},
 			passwordWoProp: {
 				Type:          schema.TypeString,
@@ -342,7 +343,8 @@ func resourceUserDelete(ctx context.Context, data *schema.ResourceData, meta int
 
 func resourceUserImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "user", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -355,7 +357,7 @@ func resourceUserImport(ctx context.Context, data *schema.ResourceData, meta int
 	// /<database>/user/<username> or /<database>/user/<username>/<object_id>
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 && len(parts) != 5 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/user/username[/objectid]', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err

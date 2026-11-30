@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0]
+
+### Added
+
+- `mssql_database_masterkey` import: `.../<database>/masterkey/password` reads the password from the
+  `MSSQL_MASTERKEY_PASSWORD` environment variable, checks that it decrypts the master key and saves it in the state;
+  `.../<database>/masterkey/password_wo_version/<n>` imports a key managed with `password_wo` and sets
+  `password_wo_version` to `<n>`
+- `mssql_login` import with the password: `.../login/<login_name>/password` reads the password from the
+  `MSSQL_LOGIN_PASSWORD` environment variable, checks it against the login and saves it in the state;
+  `.../login/<login_name>/password_wo_version/<n>` imports a login managed with `password_wo`. The import ID without a
+  password is still accepted
+- `auth=login` and `auth=azure_login` in the import ID, next to `auth=default_chain` and `auth=managed_identity`, to
+  choose the `server` block of the imported resource
+
+### Changed
+
+- **Breaking:** `mssql_database_sqlscript` is redesigned. `sqlscript` and `verify_object` are replaced by
+  `create_script`, a plain-text script (use `file()` or `templatefile()` for a script in a file), and `delete_script`,
+  which runs on destroy. `create_script` runs again, in place, when it or `triggers` change. The batches of a script,
+  separated by `GO` or `GO <n>`, run on one connection. Import with `.../<database>/sqlscript/<name>`: the first apply
+  after the import stores the scripts without running them
+- **Breaking:** `azure=true` and `azure=false` in the import ID are replaced by `auth=azure_login` and `auth=login`.
+  Without `auth`, credentials in the import ID choose the `server` block; otherwise `azure_login` is used when its
+  environment variables are set, then `login`
+- The default connection timeout is 5 minutes instead of 30 seconds
+- SQL identifiers can contain spaces (not leading or trailing) and `$`
+- `mssql_database_credential`: `secret` and `secret_wo` accept up to 4000 characters, so that a
+  `SHARED ACCESS SIGNATURE` token fits
+
+### Fixed
+
+- Role, member, schema, owner and user names with special characters are quoted in the generated T-SQL; the login
+  `sid` is validated instead of being concatenated
+- `mssql_database_permissions` detects a dropped user, reads permissions granted `WITH GRANT OPTION` and revokes them
+  with `CASCADE`
+- A user whose login was dropped (orphaned user) no longer fails to read
+- Server role members and login SIDs are compared case-insensitively, so a different case no longer shows a change
+- `mssql_azure_external_datasource` no longer fails validation while values are unknown during plan
+- The credentials in the query string of an import ID no longer appear in error messages or in the debug log; the
+  debug log file is readable by its owner only
+- The Azure credential and its token are reused for the connections of a resource, and getting a token is bounded by
+  the connection timeout
+- Import ID error messages show the expected ID format
+- Documentation wording, formatting and examples
+
 ## [0.10.0]
 
 ### Added
@@ -208,15 +254,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migrated authentication from ADAL (Azure Active Directory Authentication Library) to MSAL (Microsoft Authentication Library)
 
 ### Fixed
+
 - Fixed issue where resource property updates were not properly triggering resource recreation when the SQL Server-side update operation failed
 
 ## [0.3.7]
 
 ### Fixed
 
-- removed unused docs
+- Removed unused docs
 
-## [0.3.6] - 2024 08-26
+## [0.3.6] - 2024-08-26
 
 ### Added
 
@@ -233,7 +280,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Support to create the mssql login with SID
-- New resource mssql_database_permission
+- New resource mssql_database_permissions
 - New resource mssql_database_role
 - New resource mssql_database_schema
 - New resource mssql_database_masterkey
@@ -241,7 +288,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New resource mssql_external_datasource
 - New datasource mssql_login
 - New datasource mssql_user
-- New datasource mssql_database_permission
+- New datasource mssql_database_permissions
 - New datasource mssql_database_role
 - New datasource mssql_database_schema
 - New datasource mssql_database_credential
@@ -353,7 +400,8 @@ Initial release.
 ### Fixed
 - Fixed issue where resource property updates (including password, secrets, default_language, default_database) were not properly triggering resource recreation when the SQL Server-side update operation failed
 
-[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.9.0...v0.9.1

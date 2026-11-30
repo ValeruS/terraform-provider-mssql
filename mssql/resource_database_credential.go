@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/pkg/errors"
 )
 
@@ -50,14 +51,14 @@ func resourceDatabaseCredential() *schema.Resource {
 				Type:         schema.TypeString,
 				Optional:     true,
 				Sensitive:    true,
-				ValidateFunc: validate.SQLIdentifierPassword,
+				ValidateFunc: validation.StringLenBetween(1, 4000),
 			},
 			secretWoProp: {
 				Type:          schema.TypeString,
 				Optional:      true,
 				Sensitive:     true,
 				WriteOnly:     true,
-				ValidateFunc:  validate.SQLIdentifierPassword,
+				ValidateFunc:  validation.StringLenBetween(1, 4000),
 				ConflictsWith: []string{secretProp},
 				RequiredWith:  []string{secretWoVersionProp},
 			},
@@ -252,7 +253,8 @@ func resourceDatabaseCredentialDelete(ctx context.Context, data *schema.Resource
 
 func resourceDatabaseCredentialImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "databasecredential", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -264,7 +266,7 @@ func resourceDatabaseCredentialImport(ctx context.Context, data *schema.Resource
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/credential/credentialname', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err

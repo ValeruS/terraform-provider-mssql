@@ -229,7 +229,8 @@ func resourceDatabaseDelete(ctx context.Context, data *schema.ResourceData, meta
 
 func resourceDatabaseImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "database", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -241,7 +242,7 @@ func resourceDatabaseImport(ctx context.Context, data *schema.ResourceData, meta
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 3 {
-		return nil, errors.New("invalid ID: expected sqlserver://host:port/database/db_name")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/database/databasename', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(databaseNameProp, parts[2]); err != nil {
 		return nil, err

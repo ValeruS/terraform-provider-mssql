@@ -72,6 +72,10 @@ func resourceAzureExternalDatasource() *schema.Resource {
 			},
 		},
 		CustomizeDiff: func(ctx context.Context, data *schema.ResourceDiff, m interface{}) error {
+			// Values that come from other resources may be unknown until apply
+			if !data.NewValueKnown(typeStrProp) || !data.NewValueKnown(rdatabasenameProp) {
+				return nil
+			}
 			typeStr := data.Get(typeStrProp).(string)
 			rdatabasename := data.Get(rdatabasenameProp).(string)
 
@@ -267,7 +271,8 @@ func resourceAzureExternalDatasourceDelete(ctx context.Context, data *schema.Res
 
 func resourceAzureExternalDatasourceImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "azureexternaldatasource", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -279,7 +284,7 @@ func resourceAzureExternalDatasourceImport(ctx context.Context, data *schema.Res
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/externaldatasource/datasourcename', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 	if err = data.Set(databaseProp, parts[1]); err != nil {
 		return nil, err

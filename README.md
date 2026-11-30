@@ -4,10 +4,10 @@
 
 ## Requirements
 
-- [Terraform](https://www.terraform.io/downloads.html) 1.11.x
+- [Terraform](https://developer.hashicorp.com/terraform/install) >= 1.11
 - [Go](https://golang.org/doc/install) 1.26 (to build the provider plugin)
 
-I recommend using [tfvm](https://github.com/cbuschka/tfvm) to manage Terraform versions. The `Makefile` assumes that `tfvm` is installed to use the correct version of Terraform when running tests.
+I recommend using [tfvm](https://github.com/cbuschka/tfvm) to manage Terraform versions. The `Makefile` sets `TERRAFORM_VERSION` to `~> 1.11` when running tests, so make sure a matching Terraform version is installed.
 
 ## Usage
 
@@ -46,15 +46,29 @@ To build and install the provider locally
 make install
 ```
 
+This installs the provider in
+`~/.terraform.d/plugins/terraform.local/ValeruS/mssql/<version>/<os>_<arch>/`.
+To use the local build, set its source and version in the configuration
+
+```hcl
+terraform {
+  required_providers {
+    mssql = {
+      source  = "terraform.local/ValeruS/mssql"
+    }
+  }
+}
+```
+
 ## Developing the provider
 
 If you wish to work on the provider, you'll first need [Go](https://www.golang.org) installed on your machine (version 1.26+).
 
 To compile the provider, run `make build`. This will build the provider.
 
-To run the unit test, you can simply run `make test`.
+To run the unit tests, you can simply run `make test`.
 
-To run acceptance tests against a local SQL Server running in Docker, you must have [Docker](https://docs.docker.com/get-docker/) installed. You can then run the following commands
+To run acceptance tests against a local SQL Server running in Docker, you must have [Docker](https://docs.docker.com/get-docker/) installed. You can then run the following commands:
 
 ```shell
 make docker-start
@@ -83,4 +97,4 @@ To create a release, do:
 - Update `CHANGELOG.md`.
 - Update `VERSION` in `Makefile` (only used for installing the provider when developing).
 - Push a new valid version tag (e.g. `v1.2.3`) to GitHub.
-- See also [Publishing Providers](https://www.terraform.io/docs/registry/providers/publishing.html).
+- See also [Publishing Providers](https://developer.hashicorp.com/terraform/registry/providers/publishing).

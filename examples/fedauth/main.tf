@@ -31,7 +31,7 @@ provider "azurerm" {
 }
 
 provider "mssql" {
-  debug = "true"
+  debug = true
 }
 
 provider "random" {}
@@ -39,12 +39,6 @@ provider "random" {}
 variable "prefix" {
   description = "A prefix used when naming Azure resources"
   type        = string
-}
-
-variable "sql_servers_group" {
-  description = "The name of an Azure AD group assigned the role 'Directory Reader'. The Azure SQL Server will be added to this group to enable external logins."
-  type        = string
-  default     = "SQL Servers"
 }
 
 variable "location" {
@@ -90,7 +84,7 @@ resource "azurerm_mssql_server" "sql_server" {
 
   azuread_administrator {
     tenant_id                   = data.azuread_client_config.current.tenant_id
-    object_id                   = data.azuread_client_config.current.client_id
+    object_id                   = data.azuread_client_config.current.object_id
     login_username              = "superuser"
     azuread_authentication_only = true
   }
@@ -122,7 +116,7 @@ resource "time_sleep" "wait_15_seconds" {
 }
 
 #
-# Creates a login and user from Azure AD in the SQL Server
+# Creates a user from Microsoft Entra ID in the database
 #
 
 resource "mssql_user" "external" {
@@ -132,4 +126,6 @@ resource "mssql_user" "external" {
   }
   database = azurerm_mssql_database.db.name
   username = "someone@foobar.onmicrosoft.com"
+
+  depends_on = [time_sleep.wait_15_seconds]
 }

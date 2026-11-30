@@ -2,6 +2,9 @@ package mssql
 
 import (
 	"context"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
 	"github.com/ValeruS/terraform-provider-mssql/mssql/validate"
@@ -17,6 +20,9 @@ func resourceDatabaseMasterkey() *schema.Resource {
 		ReadContext:   resourceDatabaseMasterkeyRead,
 		UpdateContext: resourceDatabaseMasterkeyUpdate,
 		DeleteContext: resourceDatabaseMasterkeyDelete,
+		Importer: &schema.ResourceImporter{
+			StateContext: resourceDatabaseMasterkeyImport,
+		},
 		Schema: map[string]*schema.Schema{
 			serverProp: {
 				Type:     schema.TypeList,
@@ -95,6 +101,7 @@ type DatabaseMasterkeyConnector interface {
 	GetDatabaseMasterkey(ctx context.Context, database string) (*model.DatabaseMasterkey, error)
 	UpdateDatabaseMasterkey(ctx context.Context, database, password string) error
 	DeleteDatabaseMasterkey(ctx context.Context, database string) error
+	CheckDatabaseMasterkeyPassword(ctx context.Context, database, password string) (bool, error)
 	DatabaseExists(ctx context.Context, database string) (bool, error)
 }
 
@@ -263,6 +270,109 @@ func resourceDatabaseMasterkeyDelete(ctx context.Context, data *schema.ResourceD
 	logger.Info().Msgf("deleted database master key on database [%s]", database)
 
 	return nil
+}
+
+func resourceDatabaseMasterkeyImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
+	logger := loggerFromMeta(meta, "databasemasterkey", "import")
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
+
+	server, u, err := serverFromId(data.Id())
+	if err != nil {
+		return nil, err
+	}
+	if err = data.Set(serverProp, server); err != nil {
+		return nil, err
+	}
+
+	// databasename/masterkey/password or databasename/masterkey/password_wo_version/<version>
+	parts := strings.Split(u.Path, "/")
+	var woVersion int
+	switch {
+	case len(parts) == 4 && parts[1] != "" && parts[2] == "masterkey" && parts[3] == passwordProp:
+	case len(parts) == 5 && parts[1] != "" && parts[2] == "masterkey" && parts[3] == passwordWoVersionProp:
+		if woVersion, err = strconv.Atoi(parts[4]); err != nil || woVersion < 1 {
+			return nil, errors.Errorf("invalid ID format. Expected a password_wo_version of 1 or more, got: %s", parts[4])
+		}
+	default:
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/masterkey/password' or 'mssql://server:port/databasename/masterkey/password_wo_version/<version>', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
+	}
+	if err = data.Set(databaseProp, parts[1]); err != nil {
+		return nil, err
+	}
+
+	data.SetId(getDatabaseMasterkeyID(data))
+
+	database := data.Get(databaseProp).(string)
+
+	connector, err := getDatabaseMasterkeyConnector(meta, data)
+	if err != nil {
+		return nil, err
+	}
+
+	exists, err := connector.DatabaseExists(ctx, database)
+	if err != nil {
+		return nil, errors.Wrapf(err, "unable to check if database [%s] exists", database)
+	}
+	if !exists {
+		return nil, errors.Errorf("database [%s] does not exist", database)
+	}
+
+	masterkey, err := connector.GetDatabaseMasterkey(ctx, database)
+	if err != nil {
+		return nil, errors.Wrapf(err, "unable to read database master key on database [%s] for import", database)
+	}
+	if masterkey == nil {
+		return nil, errors.Errorf("no database master key found on database [%s] for import", database)
+	}
+
+	if woVersion > 0 {
+		// password_wo is never stored in the state, only its version
+		if err = data.Set(passwordWoVersionProp, woVersion); err != nil {
+			return nil, err
+		}
+	} else {
+		// The password cannot be read back from the database: it is taken from MSSQL_MASTERKEY_PASSWORD,
+		// and checked against the key before it is saved in the state
+		password := os.Getenv("MSSQL_MASTERKEY_PASSWORD")
+		if password == "" {
+			return nil, errors.New("set the password of the database master key in the MSSQL_MASTERKEY_PASSWORD environment variable")
+		}
+		valid, err := connector.CheckDatabaseMasterkeyPassword(ctx, database, password)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to check the password of the database master key on database [%s]", database)
+		}
+		if !valid {
+			return nil, errors.Errorf("MSSQL_MASTERKEY_PASSWORD does not decrypt the database master key on database [%s]", database)
+		}
+		if err = data.Set(passwordProp, password); err != nil {
+			return nil, err
+		}
+	}
+
+	if err = data.Set(keynameProp, masterkey.KeyName); err != nil {
+		return nil, err
+	}
+	if err = data.Set(principalIdProp, masterkey.PrincipalID); err != nil {
+		return nil, err
+	}
+	if err = data.Set(symmetrickeyidProp, masterkey.SymmetricKeyID); err != nil {
+		return nil, err
+	}
+	if err = data.Set(keylengthProp, masterkey.KeyLength); err != nil {
+		return nil, err
+	}
+	if err = data.Set(keyalgorithmProp, masterkey.KeyAlgorithm); err != nil {
+		return nil, err
+	}
+	if err = data.Set(algorithmdescProp, masterkey.AlgorithmDesc); err != nil {
+		return nil, err
+	}
+	if err = data.Set(keyguidProp, masterkey.KeyGuid); err != nil {
+		return nil, err
+	}
+
+	return []*schema.ResourceData{data}, nil
 }
 
 func getDatabaseMasterkeyConnector(meta interface{}, data *schema.ResourceData) (DatabaseMasterkeyConnector, error) {

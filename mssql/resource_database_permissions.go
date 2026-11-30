@@ -249,7 +249,8 @@ func resourceDatabasePermissionUpdate(ctx context.Context, data *schema.Resource
 
 func resourceDatabasePermissionImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "databasepermissions", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -261,7 +262,7 @@ func resourceDatabasePermissionImport(ctx context.Context, data *schema.Resource
 
 	parts := strings.Split(u.Path, "/")
 	if len(parts) != 4 {
-		return nil, errors.New("invalid ID")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/permission/username', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 
 	if err = data.Set(databaseProp, parts[1]); err != nil {

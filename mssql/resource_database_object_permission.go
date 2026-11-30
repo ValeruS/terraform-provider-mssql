@@ -271,7 +271,8 @@ func resourceDatabaseObjectPermissionDelete(ctx context.Context, data *schema.Re
 
 func resourceDatabaseObjectPermissionImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
 	logger := loggerFromMeta(meta, "databaseobjectpermission", "import")
-	logger.Debug().Msgf("Import %s", data.Id())
+	// The query string of the import ID can hold credentials
+	logger.Debug().Msgf("Import %s", strings.SplitN(data.Id(), "?", 2)[0])
 
 	server, u, err := serverFromId(data.Id())
 	if err != nil {
@@ -284,7 +285,7 @@ func resourceDatabaseObjectPermissionImport(ctx context.Context, data *schema.Re
 	// Path: /<database>/object_permission/<schema_name>/<object_name>/<principal_name>[/<column_name>]
 	parts := strings.Split(u.Path, "/")
 	if (len(parts) != 6 && len(parts) != 7) || parts[2] != "object_permission" {
-		return nil, errors.New("invalid ID, expected <scheme>://<host>[:<port>]/<database>/object_permission/<schema_name>/<object_name>/<principal_name>[/<column_name>]")
+		return nil, errors.Errorf("invalid ID format. Expected 'mssql://server:port/databasename/object_permission/schemaname/objectname/principalname[/columnname]', got: %s", strings.SplitN(data.Id(), "?", 2)[0])
 	}
 
 	if err = data.Set(databaseProp, parts[1]); err != nil {

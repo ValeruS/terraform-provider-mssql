@@ -31,7 +31,7 @@ provider "azurerm" {
 }
 
 provider "mssql" {
-  debug = "true"
+  debug = true
 }
 
 provider "random" {}
@@ -42,7 +42,7 @@ variable "prefix" {
 }
 
 variable "sql_servers_group" {
-  description = "The name of an Azure AD group assigned the role 'Directory Reader'. The Azure SQL Server will be added to this group to enable external logins."
+  description = "The name of an Azure AD group assigned the role 'Directory Readers'. The Azure SQL Server will be added to this group to enable external logins."
   type        = string
   default     = "SQL Servers"
 }
@@ -286,7 +286,7 @@ resource "mssql_database_role" "example" {
       client_secret = azuread_service_principal_password.sa.value
     }
   }
-  database = "master"
+  database  = "master"
   role_name = "testrole"
 }
 
@@ -299,8 +299,8 @@ resource "mssql_database_role" "example_authorization" {
       client_secret = azuread_service_principal_password.sa.value
     }
   }
-  database = "master"
-  role_name = "testrole"
+  database   = "master"
+  role_name  = "testrole_authorization"
   owner_name = mssql_user.external.username
 }
 
@@ -313,8 +313,8 @@ resource "mssql_database_permissions" "example" {
       client_secret = azuread_service_principal_password.sa.value
     }
   }
-  database    = "example"
-  username    = "username"
+  database = "example"
+  username = "username"
   permissions = [
     "EXECUTE",
     "UPDATE",
@@ -331,7 +331,7 @@ resource "mssql_database_schema" "example" {
       client_secret = azuread_service_principal_password.sa.value
     }
   }
-  database = "master"
+  database    = "master"
   schema_name = "testschema"
 }
 
@@ -347,7 +347,7 @@ resource "mssql_database_schema_permission" "example" {
   database       = "master"
   schema_name    = mssql_database_schema.example.schema_name
   principal_name = "username"
-  permissions    = [
+  permissions = [
     "SELECT",
     "INSERT",
     "EXECUTE",
@@ -367,7 +367,7 @@ resource "mssql_database_object_permission" "example" {
   schema_name    = "dbo"
   object_name    = "orders"
   principal_name = "username"
-  permissions    = [
+  permissions = [
     "SELECT",
     "INSERT",
     "UPDATE",
@@ -383,7 +383,7 @@ resource "mssql_database_schema" "example_authorization" {
       client_secret = azuread_service_principal_password.sa.value
     }
   }
-  database = "my-database"
+  database    = "my-database"
   schema_name = "testschema"
-  owner_name = mssql_user.external.username
+  owner_name  = mssql_user.external.username
 }

@@ -18,9 +18,19 @@ const DefaultPort = "1433"
 
 // Values of the auth query parameter of an import ID.
 const (
+	importAuthLogin           = "login"
+	importAuthAzureLogin      = "azure_login"
 	importAuthDefaultChain    = "default_chain"
 	importAuthManagedIdentity = "managed_identity"
 )
+
+// importAuthParams are the query parameters of an import ID that each auth value accepts.
+var importAuthParams = map[string][]string{
+	importAuthLogin:           {"username", "password"},
+	importAuthAzureLogin:      {"tenant_id", "client_id", "client_secret"},
+	importAuthDefaultChain:    {"credential_type", "use_oidc"},
+	importAuthManagedIdentity: {"user_id"},
+}
 
 // defaultChainCredentialTypes are the valid values of azuread_default_chain_auth.credential_type.
 var defaultChainCredentialTypes = []string{
@@ -164,6 +174,10 @@ func serverFromId(id string) ([]map[string]interface{}, *url.URL, error) {
 
 	values := u.Query()
 
+	if values.Has("azure") {
+		return nil, nil, errors.New("azure in the import ID is replaced by auth=login or auth=azure_login")
+	}
+
 	if values.Has("auth") {
 		server, err := serverFromAuth(values)
 		if err != nil {
@@ -179,25 +193,20 @@ func serverFromId(id string) ([]map[string]interface{}, *url.URL, error) {
 		}
 	}
 
+	// Without auth, the credentials in the import ID choose the block. Otherwise the environment
+	// variables do, with azure_login first.
 	login, loginInValues := getLogin(values)
 	azureLogin, azureInValues := getAzureLogin(values)
+	switch {
+	case loginInValues && azureInValues:
+		return nil, nil, errors.New("both login and azure login specified in the import ID, use auth=login or auth=azure_login")
+	case loginInValues:
+		azureLogin = nil
+	case azureInValues, azureLogin != nil:
+		login = nil
+	}
 	if login == nil && azureLogin == nil {
-		return nil, nil, errors.New("neither login nor azure login specified")
-	}
-	if loginInValues && azureInValues {
-		return nil, nil, errors.New("both login and azure login specified in resource")
-	}
-	if login != nil && azureLogin != nil {
-		// prefer azure login
-		azure := true
-		if v, ok := values["azure"]; ok {
-			azure = len(v) == 0 || strings.ToLower(v[0]) == "true"
-		}
-		if azure {
-			login = nil
-		} else {
-			azureLogin = nil
-		}
+		return nil, nil, errors.New("neither login nor azure login specified: set MSSQL_USERNAME and MSSQL_PASSWORD, or MSSQL_TENANT_ID, MSSQL_CLIENT_ID and MSSQL_CLIENT_SECRET, or use the auth parameter in the import ID")
 	}
 
 	return []map[string]interface{}{{
@@ -212,17 +221,33 @@ func serverFromId(id string) ([]map[string]interface{}, *url.URL, error) {
 // parameter of an import ID. The import ID is the only input of an importer, so it
 // must describe the same block as the configuration, or the next plan shows a diff.
 func serverFromAuth(values url.Values) (map[string]interface{}, error) {
-	for _, key := range []string{"username", "password", "tenant_id", "client_id", "client_secret", "azure"} {
-		if values.Has(key) {
-			return nil, fmt.Errorf("%s cannot be used with auth in the import ID", key)
+	auth := values.Get("auth")
+	accepted, ok := importAuthParams[auth]
+	if !ok {
+		return nil, fmt.Errorf("invalid auth %q in the import ID, expected %s, %s, %s or %s", auth, importAuthLogin, importAuthAzureLogin, importAuthDefaultChain, importAuthManagedIdentity)
+	}
+	for _, params := range importAuthParams {
+		for _, key := range params {
+			if values.Has(key) && !slices.Contains(accepted, key) {
+				return nil, fmt.Errorf("%s cannot be used with auth=%s in the import ID", key, auth)
+			}
 		}
 	}
 
-	switch auth := values.Get("auth"); auth {
-	case importAuthDefaultChain:
-		if values.Has("user_id") {
-			return nil, fmt.Errorf("user_id cannot be used with auth=%s in the import ID", auth)
+	switch auth {
+	case importAuthLogin:
+		login, _ := getLogin(values)
+		if login == nil {
+			return nil, errors.New("auth=login requires MSSQL_USERNAME and MSSQL_PASSWORD, or username and password in the import ID")
 		}
+		return map[string]interface{}{"login": login}, nil
+	case importAuthAzureLogin:
+		azureLogin, _ := getAzureLogin(values)
+		if azureLogin == nil {
+			return nil, errors.New("auth=azure_login requires MSSQL_TENANT_ID, MSSQL_CLIENT_ID and MSSQL_CLIENT_SECRET, or tenant_id, client_id and client_secret in the import ID")
+		}
+		return map[string]interface{}{"azure_login": azureLogin}, nil
+	case importAuthDefaultChain:
 		credentialType := values.Get("credential_type")
 		if values.Has("credential_type") && !slices.Contains(defaultChainCredentialTypes, credentialType) {
 			return nil, fmt.Errorf("invalid credential_type %q in the import ID, expected one of %s", credentialType, strings.Join(defaultChainCredentialTypes, ", "))
@@ -243,20 +268,14 @@ func serverFromAuth(values url.Values) (map[string]interface{}, error) {
 				"credential_type": credentialType,
 			}},
 		}, nil
-	case importAuthManagedIdentity:
-		for _, key := range []string{"credential_type", "use_oidc"} {
-			if values.Has(key) {
-				return nil, fmt.Errorf("%s cannot be used with auth=%s in the import ID", key, auth)
-			}
-		}
-		return map[string]interface{}{
-			"azuread_managed_identity_auth": []map[string]interface{}{{
-				"user_id": values.Get("user_id"),
-			}},
-		}, nil
-	default:
-		return nil, fmt.Errorf("invalid auth %q in the import ID, expected %s or %s", auth, importAuthDefaultChain, importAuthManagedIdentity)
 	}
+
+	// importAuthManagedIdentity
+	return map[string]interface{}{
+		"azuread_managed_identity_auth": []map[string]interface{}{{
+			"user_id": values.Get("user_id"),
+		}},
+	}, nil
 }
 
 func getLogin(values url.Values) ([]map[string]interface{}, bool) {
