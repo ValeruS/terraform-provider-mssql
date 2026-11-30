@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-VERSION	= 0.10.0
+VERSION	= 0.11.0
 
 TERRAFORM	  = terraform
 TERRAFORM_VERSION = "~> 1.11"
