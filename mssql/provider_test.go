@@ -77,6 +77,7 @@ type TestConnector interface {
 	GetEntraIDLogin(name string) (*model.EntraIDLogin, error)
 	GetServerRole(name string) (*model.ServerRole, error)
 	GetServerRoleMember(roleName string, managedMembers []string) (*model.ServerRoleMember, error)
+	GetServerPermission(principalName string) (*model.ServerPermission, error)
 	GetDatabase(name string) (*model.Database, error)
 	GetSystemUser() (string, error)
 	GetCurrentUser(database string) (string, string, error)
@@ -223,6 +224,10 @@ func (t testConnector) GetDatabase(name string) (*model.Database, error) {
 
 func (t testConnector) GetServerRoleMember(roleName string, managedMembers []string) (*model.ServerRoleMember, error) {
 	return t.c.(ServerRoleMemberConnector).GetServerRoleMember(context.Background(), roleName, managedMembers)
+}
+
+func (t testConnector) GetServerPermission(principalName string) (*model.ServerPermission, error) {
+	return t.c.(ServerPermissionConnector).GetServerPermission(context.Background(), principalName)
 }
 
 func (t testConnector) GetSystemUser() (string, error) {
