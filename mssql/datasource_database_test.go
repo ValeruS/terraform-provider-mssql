@@ -37,37 +37,20 @@ func TestAccDataDatabase_Local_Basic(t *testing.T) {
 }
 
 func testAccDataDatabase(t *testing.T, name string, login string, data map[string]interface{}) string {
-	text := `resource "mssql_database" "{{ .name }}" {
+	resources := testAccCheckDatabase(t, name, login, data)
+	text := `data "mssql_database" "{{ .name }}" {
 				server {
 					host = "{{ .host }}"
 					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
 				}
-				database_name = "{{ .database_name }}"
-			}
-			data "mssql_database" "{{ .name }}" {
-				server {
-					host = "{{ .host }}"
-					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
-				}
-				database_name = "{{ .database_name }}"
-				depends_on = [mssql_database.{{ .name }}]
+				database_name = mssql_database.{{ .name }}.database_name
+				depends_on    = [mssql_database.{{ .name }}]
 			}`
-
-	data["name"] = name
-	data["login"] = login
-	switch login {
-	case "fedauth", "msi", "azure":
-		data["host"] = os.Getenv("TF_ACC_SQL_SERVER")
-	case "login":
-		data["host"] = "localhost"
-	default:
-		t.Fatalf("login expected to be one of 'login', 'azure', 'msi', 'fedauth', got %s", login)
-	}
 	res, err := templateToString(name, text, data)
 	if err != nil {
 		t.Fatalf("%s", err)
 	}
-	return res
+	return resources + "\n" + res
 }
 
 func testAccCheckDataDatabaseDestroy(state *terraform.State) error {
