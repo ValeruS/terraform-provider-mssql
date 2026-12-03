@@ -68,66 +68,21 @@ func TestAccDataDatabasePermissions_Azure_Basic(t *testing.T) {
 }
 
 func testAccCheckDataDataBasepermissions(t *testing.T, name string, login string, data map[string]interface{}) string {
-	text := `{{ if .login_name }}
-			resource "mssql_login" "{{ .name }}" {
+	resources := testAccCheckDatabasePermissions(t, name, login, data)
+	text := `data "mssql_database_permissions" "{{ .name }}" {
 				server {
 					host = "{{ .host }}"
 					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
 				}
-				login_name = "{{ .login_name }}"
-				password   = "{{ .login_password }}"
-			}
-			{{ end }}
-			resource "mssql_user" "{{ .name }}" {
-				server {
-					host = "{{ .host }}"
-					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
-				}
-				{{ with .database }}database = "{{ . }}"{{ end }}
-				{{ with .username }}username = "{{ . }}"{{ end }}
-				{{ with .password }}password = "{{ . }}"{{ end }}
-				{{ with .login_name }}login_name = "{{ . }}"{{ end }}
-				{{ with .default_schema }}default_schema = "{{ . }}"{{ end }}
-				{{ with .default_language }}default_language = "{{ . }}"{{ end }}
-				{{ with .roles }}roles = {{ . }}{{ end }}
-				{{ if .login_name }}
-				depends_on = [mssql_login.{{ .name }}]
-				{{ end }}
-			}
-			resource "mssql_database_permissions" "{{ .name }}" {
-				server {
-					host = "{{ .host }}"
-					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
-				}
-				database     = "{{ .database }}"
-				username = mssql_user.{{ .name }}.username
-				permissions  = {{ .permissions }}
-			}
-			data "mssql_database_permissions" "{{ .name }}" {
-				server {
-					host = "{{ .host }}"
-					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
-				}
-				database     = "{{ .database }}"
-				username = mssql_user.{{ .name }}.username
+				database   = mssql_database_permissions.{{ .name }}.database
+				username   = mssql_database_permissions.{{ .name }}.username
 				depends_on = [mssql_database_permissions.{{ .name }}]
 			}`
-
-	data["name"] = name
-	data["login"] = login
-	switch login {
-	case "fedauth", "msi", "azure":
-		data["host"] = os.Getenv("TF_ACC_SQL_SERVER")
-	case "login":
-		data["host"] = "localhost"
-	default:
-		t.Fatalf("login expected to be one of 'login', 'azure', 'msi', 'fedauth', got %s", login)
-	}
 	res, err := templateToString(name, text, data)
 	if err != nil {
 		t.Fatalf("%s", err)
 	}
-	return res
+	return resources + "\n" + res
 }
 
 func testAccCheckDataDatabasePermissionsDestroy(state *terraform.State) error {

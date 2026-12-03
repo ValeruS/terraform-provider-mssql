@@ -64,41 +64,20 @@ func TestAccDataLogin_Azure_Basic(t *testing.T) {
 }
 
 func testAccDataLogin(t *testing.T, name string, login string, data map[string]interface{}) string {
-	text := `resource "mssql_login" "{{ .name }}" {
+	resources := testAccCheckLogin(t, name, login, data)
+	text := `data "mssql_login" "{{ .name }}" {
 				server {
 					host = "{{ .host }}"
 					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
 				}
-				login_name = "{{ .login_name }}"
-				password   = "{{ .password }}"
-				{{ with .sid }}sid = "{{ . }}"{{ end }}
-				{{ with .default_database }}default_database = "{{ . }}"{{ end }}
-				{{ with .default_language }}default_language = "{{ . }}"{{ end }}
-			}
-			data "mssql_login" "{{ .name }}" {
-				server {
-					host = "{{ .host }}"
-					{{if eq .login "fedauth"}}azuread_default_chain_auth {}{{ else if eq .login "msi"}}azuread_managed_identity_auth {}{{ else if eq .login "azure" }}azure_login {}{{ else }}login {}{{ end }}
-				}
-				login_name = "{{ .login_name }}"
+				login_name = mssql_login.{{ .name }}.login_name
 				depends_on = [mssql_login.{{ .name }}]
 			}`
-
-	data["name"] = name
-	data["login"] = login
-	switch login {
-	case "fedauth", "msi", "azure":
-		data["host"] = os.Getenv("TF_ACC_SQL_SERVER")
-	case "login":
-		data["host"] = "localhost"
-	default:
-		t.Fatalf("login expected to be one of 'login', 'azure', 'msi', 'fedauth', got %s", login)
-	}
 	res, err := templateToString(name, text, data)
 	if err != nil {
 		t.Fatalf("%s", err)
 	}
-	return res
+	return resources + "\n" + res
 }
 
 func testAccDataLoginDestroy(state *terraform.State) error {
