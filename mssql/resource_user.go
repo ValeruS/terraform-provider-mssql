@@ -114,6 +114,7 @@ func resourceUser() *schema.Resource {
 			rolesProp: {
 				Type:     schema.TypeSet,
 				Optional: true,
+				Computed: true,
 				Elem: &schema.Schema{
 					Type: schema.TypeString,
 				},
@@ -132,6 +133,7 @@ type UserConnector interface {
 	CreateUser(ctx context.Context, database string, user *model.User) error
 	GetUser(ctx context.Context, database, username string) (*model.User, error)
 	UpdateUser(ctx context.Context, database string, user *model.User) error
+	UpdateUserRoles(ctx context.Context, database, username string, roles []string, changeType string) error
 	DeleteUser(ctx context.Context, database, username string) error
 	DatabaseExists(ctx context.Context, database string) (bool, error)
 }
@@ -158,7 +160,7 @@ func resourceUserCreate(ctx context.Context, data *schema.ResourceData, meta int
 	typeStr := data.Get(typeStrProp).(string)
 	defaultSchema := data.Get(defaultSchemaProp).(string)
 	defaultLanguage := data.Get(defaultLanguageProp).(string)
-	roles := data.Get(rolesProp).(*schema.Set).List()
+	roles := toStringSlice(data.Get(rolesProp).(*schema.Set).List())
 
 	connector, err := getUserConnector(meta, data)
 	if err != nil {
@@ -173,13 +175,18 @@ func resourceUserCreate(ctx context.Context, data *schema.ResourceData, meta int
 		TypeStr:         typeStr,
 		DefaultSchema:   defaultSchema,
 		DefaultLanguage: defaultLanguage,
-		Roles:           toStringSlice(roles),
 	}
 	if err = connector.CreateUser(ctx, database, user); err != nil {
 		return diag.FromErr(errors.Wrapf(err, "unable to create user [%s].[%s]", database, username))
 	}
 
 	data.SetId(getUserID(data))
+
+	if len(roles) > 0 {
+		if err = connector.UpdateUserRoles(ctx, database, username, roles, "ADD"); err != nil {
+			return diag.FromErr(errors.Wrapf(err, "unable to add user [%s].[%s] to roles [%s]", database, username, strings.Join(roles, ", ")))
+		}
+	}
 
 	logger.Info().Msgf("created user [%s].[%s]", database, username)
 
@@ -254,7 +261,6 @@ func resourceUserUpdate(ctx context.Context, data *schema.ResourceData, meta int
 	username := data.Get(usernameProp).(string)
 	defaultSchema := data.Get(defaultSchemaProp).(string)
 	defaultLanguage := data.Get(defaultLanguageProp).(string)
-	roles := data.Get(rolesProp).(*schema.Set).List()
 
 	// Store old values for all properties that might change
 	oldValues := make(map[string]interface{})
@@ -281,7 +287,6 @@ func resourceUserUpdate(ctx context.Context, data *schema.ResourceData, meta int
 		Username:        username,
 		DefaultSchema:   defaultSchema,
 		DefaultLanguage: defaultLanguage,
-		Roles:           toStringSlice(roles),
 	}
 
 	// Only include password in the update if it has changed. For password_wo
@@ -300,14 +305,35 @@ func resourceUserUpdate(ctx context.Context, data *schema.ResourceData, meta int
 		}
 	}
 
-	if err = connector.UpdateUser(ctx, database, user); err != nil {
-		// If update fails, revert all changed values in the state
+	// revertState puts back the old values of all changed properties after an update error
+	revertState := func() {
 		for prop, oldValue := range oldValues {
 			if err := data.Set(prop, oldValue); err != nil {
 				logger.Error().Err(err).Msgf("Failed to revert %s state after update error", prop)
 			}
 		}
+	}
+
+	if err = connector.UpdateUser(ctx, database, user); err != nil {
+		revertState()
 		return diag.FromErr(errors.Wrapf(err, "unable to update user [%s].[%s]", database, username))
+	}
+
+	if data.HasChange(rolesProp) {
+		oldRoles, newRoles := data.GetChange(rolesProp)
+		toAdd, toRemove := stringSetDiff(oldRoles.(*schema.Set), newRoles.(*schema.Set))
+		if len(toAdd) > 0 {
+			if err = connector.UpdateUserRoles(ctx, database, username, toAdd, "ADD"); err != nil {
+				revertState()
+				return diag.FromErr(errors.Wrapf(err, "unable to add user [%s].[%s] to roles [%s]", database, username, strings.Join(toAdd, ", ")))
+			}
+		}
+		if len(toRemove) > 0 {
+			if err = connector.UpdateUserRoles(ctx, database, username, toRemove, "DROP"); err != nil {
+				revertState()
+				return diag.FromErr(errors.Wrapf(err, "unable to remove user [%s].[%s] from roles [%s]", database, username, strings.Join(toRemove, ", ")))
+			}
+		}
 	}
 
 	data.SetId(getUserID(data))

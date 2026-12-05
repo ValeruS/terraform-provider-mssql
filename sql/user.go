@@ -9,39 +9,13 @@ import (
 )
 
 func (c *Connector) GetUser(ctx context.Context, database, username string) (*model.User, error) {
-	cmd := `DECLARE @stmt nvarchar(max)
-			IF @@VERSION LIKE 'Microsoft SQL Azure%'
-				BEGIN
-					SET @stmt = 'WITH CTE_Roles (principal_id, role_principal_id) AS ' +
-								'(' +
-								'  SELECT member_principal_id, role_principal_id FROM [sys].[database_role_members] WHERE member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ')' +
-								'  UNION ALL ' +
-								'  SELECT member_principal_id, drm.role_principal_id FROM [sys].[database_role_members] drm' +
-								'    INNER JOIN CTE_Roles cr ON drm.member_principal_id = cr.role_principal_id' +
-								') ' +
-								'SELECT p.principal_id, p.name, p.type, p.authentication_type_desc, COALESCE(p.default_schema_name, ''''), COALESCE(p.default_language_name, ''''), p.sid, CONVERT(VARCHAR(85), p.sid, 1) AS sidStr, '''', COALESCE(STRING_AGG(USER_NAME(r.role_principal_id), '',''), '''') ' +
-								'FROM [sys].[database_principals] p' +
-								'  LEFT JOIN CTE_Roles r ON p.principal_id = r.principal_id ' +
-								'WHERE p.name = ' + QuoteName(@username, '''') + ' ' +
-								'GROUP BY p.principal_id, p.name, p.type, p.authentication_type_desc, p.default_schema_name, p.default_language_name, p.sid'
-				END
-			ELSE
-				BEGIN
-					SET @stmt = 'WITH CTE_Roles (principal_id, role_principal_id) AS ' +
-								'(' +
-								'  SELECT member_principal_id, role_principal_id FROM ' + QuoteName(@database) + '.[sys].[database_role_members] WHERE member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ')' +
-								'  UNION ALL ' +
-								'  SELECT member_principal_id, drm.role_principal_id FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm' +
-								'    INNER JOIN CTE_Roles cr ON drm.member_principal_id = cr.role_principal_id' +
-								') ' +
-								'SELECT p.principal_id, p.name, p.type, p.authentication_type_desc, COALESCE(p.default_schema_name, ''''), COALESCE(p.default_language_name, ''''), p.sid, CONVERT(VARCHAR(85), p.sid, 1) AS sidStr, COALESCE(sl.name, ''''), COALESCE(STRING_AGG(USER_NAME(r.role_principal_id), '',''), '''') ' +
-								'FROM ' + QuoteName(@database) + '.[sys].[database_principals] p' +
-								'  LEFT JOIN CTE_Roles r ON p.principal_id = r.principal_id ' +
-								'  LEFT JOIN [master].[sys].[sql_logins] sl ON p.sid = sl.sid ' +
-								'WHERE p.name = ' + QuoteName(@username, '''') + ' ' +
-								'GROUP BY p.principal_id, p.name, p.type, p.authentication_type_desc, p.default_schema_name, p.default_language_name, p.sid, sl.name'
-				END
-			EXEC (@stmt)`
+	cmd := `SELECT p.principal_id, p.name, p.type, p.authentication_type_desc, COALESCE(p.default_schema_name, ''), COALESCE(p.default_language_name, ''), p.sid, CONVERT(VARCHAR(85), p.sid, 1),
+				COALESCE((SELECT STRING_AGG(r.name, ',') FROM [sys].[database_role_members] AS drm
+					JOIN [sys].[database_principals] AS r
+						ON r.principal_id = drm.role_principal_id
+					WHERE drm.member_principal_id = p.principal_id), '')
+			FROM [sys].[database_principals] AS p
+			WHERE p.name = @username`
 	var (
 		user  model.User
 		sid   []byte
@@ -51,9 +25,8 @@ func (c *Connector) GetUser(ctx context.Context, database, username string) (*mo
 		setDatabase(&database).
 		QueryRowContext(ctx, cmd,
 			func(r *sql.Row) error {
-				return r.Scan(&user.PrincipalID, &user.Username, &user.TypeStr, &user.AuthType, &user.DefaultSchema, &user.DefaultLanguage, &sid, &user.SIDStr, &user.LoginName, &roles)
+				return r.Scan(&user.PrincipalID, &user.Username, &user.TypeStr, &user.AuthType, &user.DefaultSchema, &user.DefaultLanguage, &sid, &user.SIDStr, &roles)
 			},
-			sql.Named("database", database),
 			sql.Named("username", username),
 		)
 	if err != nil {
@@ -62,7 +35,7 @@ func (c *Connector) GetUser(ctx context.Context, database, username string) (*mo
 		}
 		return nil, err
 	}
-	if user.AuthType == "INSTANCE" && user.LoginName == "" {
+	if user.AuthType == "INSTANCE" {
 		cmd = "SELECT name FROM [sys].[sql_logins] WHERE sid = @sid"
 		c.Database = "master"
 		err = c.QueryRowContext(ctx, cmd,
@@ -103,12 +76,12 @@ func (c *Connector) CreateUser(ctx context.Context, database string, user *model
 			DECLARE @language nvarchar(max) = @defaultLanguage
 			IF @language = '' SET @language = NULL
 			IF @typeStr = '' SET @typeStr = 'E'
-			IF @loginName != '' AND @username != '' AND @password = ''
+			IF @loginName != '' AND @password = ''
 				BEGIN
 					SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' FOR LOGIN ' + QuoteName(@loginName) + ' ' +
 								'WITH DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema)
 				END
-			IF @loginName = '' AND @username != '' AND  @password != ''
+			IF @loginName = '' AND @password != ''
 				BEGIN
 					SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' WITH PASSWORD = ' + QuoteName(@password, '''') + ', ' +
 								'DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema)
@@ -117,7 +90,7 @@ func (c *Connector) CreateUser(ctx context.Context, database string, user *model
 							SET @stmt = @stmt + ', DEFAULT_LANGUAGE = ' + Coalesce(QuoteName(@language), 'NONE')
 						END
 				END
-			IF @loginName = '' AND @username != '' AND @password = ''
+			IF @loginName = '' AND @password = ''
 				BEGIN
 					IF @@VERSION LIKE 'Microsoft SQL Azure%'
 						BEGIN
@@ -138,64 +111,17 @@ func (c *Connector) CreateUser(ctx context.Context, database string, user *model
 						END
 				END
 
-			BEGIN TRANSACTION;
-			EXEC sp_getapplock @Resource = 'create_func', @LockMode = 'Exclusive';
-			IF exists (select compatibility_level FROM sys.databases where name = db_name() and compatibility_level < 130) AND objectproperty(object_id('String_Split'), 'isProcedure') IS NULL
-			BEGIN
-					DECLARE @sql NVARCHAR(MAX);
-					SET @sql = N'Create FUNCTION [dbo].[String_Split]
-								(
-										@string    nvarchar(max),
-										@delimiter nvarchar(max)
-								)
-								/*
-										The same as STRING_SPLIT for compatibility level < 130
-										https://docs.microsoft.com/en-us/sql/t-sql/functions/string-split-transact-sql?view=sql-server-ver15
-								*/
-								RETURNS TABLE AS RETURN
-								(
-										SELECT
-											--ROW_NUMBER ( ) over(order by (select 0))                            AS id     --  intuitive, but not correect
-												Split.a.value(''let $n := . return count(../*[. << $n]) + 1'', ''int'') AS id
-											, Split.a.value(''.'', ''NVARCHAR(MAX)'')                                 AS value
-										FROM
-										(
-												SELECT CAST(''<X>''+REPLACE(@string, @delimiter, ''</X><X>'')+''</X>'' AS XML) AS String
-										) AS a
-										CROSS APPLY String.nodes(''/X'') AS Split(a)
-								)';
-					EXEC sp_executesql @sql;
-			END
-			EXEC sp_releaseapplock @Resource = 'create_func';
-			COMMIT TRANSACTION;
-			SET @stmt = @stmt + '; ' +
-									'DECLARE role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name COLLATE SQL_Latin1_General_CP1_CI_AS IN (SELECT value FROM String_Split(''' + REPLACE(@roles, '''', '''''') + ''', '',''));' +
-									'DECLARE @role nvarchar(max);' +
-									'OPEN role_cur;' +
-									'FETCH NEXT FROM role_cur INTO @role;' +
-									'WHILE @@FETCH_STATUS = 0' +
-									'  BEGIN' +
-									'    DECLARE @sql nvarchar(max);' +
-									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' ADD MEMBER ' + REPLACE(QuoteName(@username), '''', '''''') + ''';' +
-									'    EXEC (@sql);' +
-									'    FETCH NEXT FROM role_cur INTO @role;' +
-									'  END;' +
-									'CLOSE role_cur;' +
-									'DEALLOCATE role_cur;'
 			EXEC (@stmt)`
 	return c.
 		setDatabase(&database).
 		ExecContext(ctx, cmd,
-			sql.Named("database", database),
 			sql.Named("username", user.Username),
 			sql.Named("objectId", user.ObjectId),
 			sql.Named("loginName", user.LoginName),
 			sql.Named("password", user.Password),
-			sql.Named("authType", user.AuthType),
 			sql.Named("typeStr", user.TypeStr),
 			sql.Named("defaultSchema", user.DefaultSchema),
 			sql.Named("defaultLanguage", user.DefaultLanguage),
-			sql.Named("roles", strings.Join(user.Roles, ",")),
 		)
 }
 
@@ -215,61 +141,6 @@ func (c *Connector) UpdateUser(ctx context.Context, database string, user *model
 					SET @stmt = @stmt + ', DEFAULT_LANGUAGE = ' + Coalesce(QuoteName(@language), 'NONE')
 				END
 
-			BEGIN TRANSACTION;
-			EXEC sp_getapplock @Resource = 'create_func', @LockMode = 'Exclusive';
-			IF exists (select compatibility_level FROM sys.databases where name = db_name() and compatibility_level < 130) AND objectproperty(object_id('String_Split'), 'isProcedure') IS NULL
-			BEGIN
-					DECLARE @sql NVARCHAR(MAX);
-					SET @sql = N'Create FUNCTION [dbo].[String_Split]
-								(
-										@string    nvarchar(max),
-										@delimiter nvarchar(max)
-								)
-								/*
-										The same as STRING_SPLIT for compatibility level < 130
-										https://docs.microsoft.com/en-us/sql/t-sql/functions/string-split-transact-sql?view=sql-server-ver15
-								*/
-								RETURNS TABLE AS RETURN
-								(
-										SELECT
-											--ROW_NUMBER ( ) over(order by (select 0))                            AS id     --  intuitive, but not correect
-												Split.a.value(''let $n := . return count(../*[. << $n]) + 1'', ''int'') AS id
-											, Split.a.value(''.'', ''NVARCHAR(MAX)'')                                 AS value
-										FROM
-										(
-												SELECT CAST(''<X>''+REPLACE(@string, @delimiter, ''</X><X>'')+''</X>'' AS XML) AS String
-										) AS a
-										CROSS APPLY String.nodes(''/X'') AS Split(a)
-								)';
-					EXEC sp_executesql @sql;
-			END
-			EXEC sp_releaseapplock @Resource = 'create_func';
-			COMMIT TRANSACTION;
-			SET @stmt = @stmt + '; ' +
-									'DECLARE @sql nvarchar(max);' +
-									'DECLARE @role nvarchar(max);' +
-									'DECLARE del_role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name IN (SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm, ' + QuoteName(@database) + '.[sys].[database_principals] db WHERE drm.member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ') AND drm.role_principal_id = db.principal_id) AND name COLLATE SQL_Latin1_General_CP1_CI_AS NOT IN(SELECT value FROM String_Split(''' + REPLACE(@roles, '''', '''''') + ''', '',''));' +
-									'DECLARE add_role_cur CURSOR FOR SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_principals] WHERE type = ''R'' AND name != ''public'' AND name NOT IN (SELECT name FROM ' + QuoteName(@database) + '.[sys].[database_role_members] drm, ' + QuoteName(@database) + '.[sys].[database_principals] db WHERE drm.member_principal_id = DATABASE_PRINCIPAL_ID(' + QuoteName(@username, '''') + ') AND drm.role_principal_id = db.principal_id) AND name COLLATE SQL_Latin1_General_CP1_CI_AS IN(SELECT value FROM String_Split(''' + REPLACE(@roles, '''', '''''') + ''', '',''));' +
-									'OPEN del_role_cur;' +
-									'FETCH NEXT FROM del_role_cur INTO @role;' +
-									'WHILE @@FETCH_STATUS = 0' +
-									'  BEGIN' +
-									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' DROP MEMBER ' + REPLACE(QuoteName(@username), '''', '''''') + ''';' +
-									'    EXEC (@sql);' +
-									'    FETCH NEXT FROM del_role_cur INTO @role;' +
-									'  END;' +
-									'CLOSE del_role_cur;' +
-									'DEALLOCATE del_role_cur;' +
-									'OPEN add_role_cur;' +
-									'FETCH NEXT FROM add_role_cur INTO @role;' +
-									'WHILE @@FETCH_STATUS = 0' +
-									'  BEGIN' +
-									'    SET @sql = ''ALTER ROLE '' + QuoteName(@role) + '' ADD MEMBER ' + REPLACE(QuoteName(@username), '''', '''''') + ''';' +
-									'    EXEC (@sql);' +
-									'    FETCH NEXT FROM add_role_cur INTO @role;' +
-									'  END;' +
-									'CLOSE add_role_cur;' +
-									'DEALLOCATE add_role_cur;'
 			EXEC (@stmt)`
 	return c.
 		setDatabase(&database).
@@ -279,7 +150,30 @@ func (c *Connector) UpdateUser(ctx context.Context, database string, user *model
 			sql.Named("password", user.Password),
 			sql.Named("defaultSchema", user.DefaultSchema),
 			sql.Named("defaultLanguage", user.DefaultLanguage),
-			sql.Named("roles", strings.Join(user.Roles, ",")),
+		)
+}
+
+func (c *Connector) UpdateUserRoles(ctx context.Context, database, username string, roles []string, changeType string) error {
+	cmd := `DECLARE @stmt nvarchar(max)
+			DECLARE role_cur CURSOR FOR SELECT value FROM String_Split(@roles, ',')
+			DECLARE @role_name nvarchar(max)
+			OPEN role_cur
+			FETCH NEXT FROM role_cur INTO @role_name
+			WHILE @@FETCH_STATUS = 0
+				BEGIN
+					SET @stmt = 'ALTER ROLE ' + QuoteName(@role_name) + ' ' + @changeType + ' MEMBER ' + QuoteName(@username)
+					EXEC (@stmt)
+					FETCH NEXT FROM role_cur INTO @role_name
+				END
+			CLOSE role_cur
+			DEALLOCATE role_cur
+			`
+	return c.
+		setDatabase(&database).
+		ExecContext(ctx, cmd,
+			sql.Named("username", username),
+			sql.Named("roles", strings.Join(roles, ",")),
+			sql.Named("changeType", changeType),
 		)
 }
 
