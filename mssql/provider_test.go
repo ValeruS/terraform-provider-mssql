@@ -81,6 +81,7 @@ type TestConnector interface {
 	GetDatabase(name string) (*model.Database, error)
 	GetSystemUser() (string, error)
 	GetCurrentUser(database string) (string, string, error)
+	FlushAuthCache(database string) error
 }
 
 type testConnector struct {
@@ -248,6 +249,16 @@ func (t testConnector) GetCurrentUser(database string) (string, string, error) {
 		return row.Scan(&current, &system)
 	})
 	return current, system, err
+}
+
+// FlushAuthCache empties the authentication cache of the database. Azure SQL Database caches the logins
+// per database, so a new login can be refused by the user database for minutes
+func (t testConnector) FlushAuthCache(database string) error {
+	if database == "" {
+		database = "master"
+	}
+	t.c.(*sql.Connector).Database = database
+	return t.c.(*sql.Connector).ExecContext(context.Background(), "DBCC FLUSHAUTHCACHE")
 }
 
 func templateToString(name, text string, data interface{}) (string, error) {
