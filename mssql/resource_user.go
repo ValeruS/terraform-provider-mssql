@@ -112,9 +112,10 @@ func resourceUser() *schema.Resource {
 				},
 			},
 			rolesProp: {
-				Type:     schema.TypeSet,
-				Optional: true,
-				Computed: true,
+				Type:       schema.TypeSet,
+				Optional:   true,
+				Computed:   true,
+				Deprecated: "Use the mssql_database_role_member resource to manage the role membership of the user.",
 				Elem: &schema.Schema{
 					Type: schema.TypeString,
 				},
