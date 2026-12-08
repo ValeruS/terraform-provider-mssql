@@ -80,6 +80,7 @@ type TestConnector interface {
 	GetServerPermission(principalName string) (*model.ServerPermission, error)
 	GetDatabaseRoleMember(database, roleName string, managedMembers []string) (*model.DatabaseRoleMember, error)
 	GetDatabase(name string) (*model.Database, error)
+	GetDatabaseOptions(database string) (*model.DatabaseOptions, error)
 	GetSystemUser() (string, error)
 	GetCurrentUser(database string) (string, string, error)
 	FlushAuthCache(database string) error
@@ -226,6 +227,10 @@ func (t testConnector) GetDatabase(name string) (*model.Database, error) {
 
 func (t testConnector) GetServerRoleMember(roleName string, managedMembers []string) (*model.ServerRoleMember, error) {
 	return t.c.(ServerRoleMemberConnector).GetServerRoleMember(context.Background(), roleName, managedMembers)
+}
+
+func (t testConnector) GetDatabaseOptions(database string) (*model.DatabaseOptions, error) {
+	return t.c.(DatabaseOptionsConnector).GetDatabaseOptions(context.Background(), database)
 }
 
 func (t testConnector) GetServerPermission(principalName string) (*model.ServerPermission, error) {
