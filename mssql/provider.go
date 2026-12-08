@@ -64,6 +64,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_server_role_member":         resourceServerRoleMember(),
 			"mssql_server_permission":          resourceServerPermission(),
 			"mssql_database":                   resourceDatabase(),
+			"mssql_database_options":           resourceDatabaseOptions(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
 			"mssql_login":                      dataSourceLogin(),
@@ -81,6 +82,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_server_role_member":         dataSourceServerRoleMember(),
 			"mssql_server_permission":          dataSourceServerPermission(),
 			"mssql_database":                   dataSourceDatabase(),
+			"mssql_database_options":           dataSourceDatabaseOptions(),
 		},
 		ConfigureContextFunc: func(ctx context.Context, data *schema.ResourceData) (interface{}, diag.Diagnostics) {
 			return providerConfigure(ctx, data, factory)

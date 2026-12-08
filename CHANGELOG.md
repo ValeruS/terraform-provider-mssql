@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0]
+
+### Added
+
+- `mssql_database_options` resource and data source: manage and read the `ALTER DATABASE ... SET` options of a
+  database: `recovery_model`, `compatibility_level`, `allow_snapshot_isolation`, `auto_close`, `auto_shrink`,
+  `auto_create_statistics`, `auto_update_statistics`, `auto_update_statistics_async`, `page_verify`,
+  `target_recovery_time`, `delayed_durability`, `parameterization` and `trustworthy`. An option that is not set keeps
+  its value on the database. The values the options have before the resource is created are saved in
+  `original_values` and set back on destroy; import with `.../<database>/options` saves the values at import instead.
+  `recovery_model`, `auto_close` and `target_recovery_time` are supported on SQL Server only
+
 ## [0.12.0]
 
 ### Added
@@ -418,7 +430,8 @@ Initial release.
 ### Fixed
 - Fixed issue where resource property updates (including password, secrets, default_language, default_database) were not properly triggering resource recreation when the SQL Server-side update operation failed
 
-[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.9.2...v0.10.0

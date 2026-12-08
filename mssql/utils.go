@@ -85,6 +85,13 @@ func getDatabaseMasterkeyID(data *schema.ResourceData) string {
 	return fmt.Sprintf("sqlserver://%s:%s/%s/masterkey", host, port, database)
 }
 
+func getDatabaseOptionsID(data *schema.ResourceData) string {
+	host := data.Get(serverProp + ".0.host").(string)
+	port := data.Get(serverProp + ".0.port").(string)
+	database := data.Get(databaseProp).(string)
+	return fmt.Sprintf("sqlserver://%s:%s/%s/options", host, port, database)
+}
+
 func getAzureExternalDatasourceID(data *schema.ResourceData) string {
 	host := data.Get(serverProp + ".0.host").(string)
 	port := data.Get(serverProp + ".0.port").(string)
