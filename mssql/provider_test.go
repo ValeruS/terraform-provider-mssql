@@ -77,9 +77,12 @@ type TestConnector interface {
 	GetEntraIDLogin(name string) (*model.EntraIDLogin, error)
 	GetServerRole(name string) (*model.ServerRole, error)
 	GetServerRoleMember(roleName string, managedMembers []string) (*model.ServerRoleMember, error)
+	GetServerPermission(principalName string) (*model.ServerPermission, error)
+	GetDatabaseRoleMember(database, roleName string, managedMembers []string) (*model.DatabaseRoleMember, error)
 	GetDatabase(name string) (*model.Database, error)
 	GetSystemUser() (string, error)
 	GetCurrentUser(database string) (string, string, error)
+	FlushAuthCache(database string) error
 }
 
 type testConnector struct {
@@ -225,6 +228,14 @@ func (t testConnector) GetServerRoleMember(roleName string, managedMembers []str
 	return t.c.(ServerRoleMemberConnector).GetServerRoleMember(context.Background(), roleName, managedMembers)
 }
 
+func (t testConnector) GetServerPermission(principalName string) (*model.ServerPermission, error) {
+	return t.c.(ServerPermissionConnector).GetServerPermission(context.Background(), principalName)
+}
+
+func (t testConnector) GetDatabaseRoleMember(database, roleName string, managedMembers []string) (*model.DatabaseRoleMember, error) {
+	return t.c.(DatabaseRoleMemberConnector).GetDatabaseRoleMember(context.Background(), database, roleName, managedMembers)
+}
+
 func (t testConnector) GetSystemUser() (string, error) {
 	var user string
 	err := t.c.(*sql.Connector).QueryRowContext(context.Background(), "SELECT SYSTEM_USER;", func(row *sql2.Row) error {
@@ -243,6 +254,16 @@ func (t testConnector) GetCurrentUser(database string) (string, string, error) {
 		return row.Scan(&current, &system)
 	})
 	return current, system, err
+}
+
+// FlushAuthCache empties the authentication cache of the database. Azure SQL Database caches the logins
+// per database, so a new login can be refused by the user database for minutes
+func (t testConnector) FlushAuthCache(database string) error {
+	if database == "" {
+		database = "master"
+	}
+	t.c.(*sql.Connector).Database = database
+	return t.c.(*sql.Connector).ExecContext(context.Background(), "DBCC FLUSHAUTHCACHE")
 }
 
 func templateToString(name, text string, data interface{}) (string, error) {

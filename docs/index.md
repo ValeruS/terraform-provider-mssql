@@ -2,6 +2,8 @@
 
 The SQL Server provider exposes resources used to manage the configuration of resources in a Microsoft SQL Server and an Azure SQL Database. It might also work for other Microsoft SQL Server products like Azure SQL Managed Instance, but it has not been tested against these resources.
 
+-> The databases managed by the provider must have a compatibility level of 130 (SQL Server 2016) or higher, as the provider uses the `STRING_SPLIT` function.
+
 ## Example Usage
 
 ```hcl

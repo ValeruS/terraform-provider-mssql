@@ -121,6 +121,21 @@ func getServerRoleMemberID(data *schema.ResourceData) string {
 	return fmt.Sprintf("sqlserver://%s:%s/role_member/%s", host, port, roleName)
 }
 
+func getServerPermissionID(data *schema.ResourceData) string {
+	host := data.Get(serverProp + ".0.host").(string)
+	port := data.Get(serverProp + ".0.port").(string)
+	principalName := data.Get(principalNameProp).(string)
+	return fmt.Sprintf("sqlserver://%s:%s/server_permission/%s", host, port, principalName)
+}
+
+func getDatabaseRoleMemberID(data *schema.ResourceData) string {
+	host := data.Get(serverProp + ".0.host").(string)
+	port := data.Get(serverProp + ".0.port").(string)
+	database := data.Get(databaseProp).(string)
+	roleName := data.Get(roleNameProp).(string)
+	return fmt.Sprintf("sqlserver://%s:%s/%s/role_member/%s", host, port, database, roleName)
+}
+
 func loggerFromMeta(meta interface{}, resource, function string) zerolog.Logger {
 	return meta.(model.Provider).ResourceLogger(resource, function)
 }

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0]
+
+### Added
+
+- `mssql_server_permission` resource and data source: grant and read the server-level permissions of a login or a
+  server role (SQL Server and Azure SQL Managed Instance)
+- `mssql_database_role_member` resource and data source: manage and read the members of a database role. The resource
+  manages only the members listed in `members`; import with `.../<database>/role_member/<role>`
+
+### Changed
+
+- **Breaking:** `mssql_user` `roles` is no longer managed when it is not set: the role membership of the user is left
+  untouched instead of being removed. Set `roles = []` to remove the user from all roles
+- `mssql_user` `roles` is deprecated; use `mssql_database_role_member` instead
+- `mssql_user` adds and removes only the changed roles.
+- The databases must have a compatibility level of 130 (SQL Server 2016) or higher; the provider no longer creates its
+  own `String_Split` function
+
 ## [0.11.0]
 
 ### Added
@@ -400,7 +418,8 @@ Initial release.
 ### Fixed
 - Fixed issue where resource property updates (including password, secrets, default_language, default_database) were not properly triggering resource recreation when the SQL Server-side update operation failed
 
-[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.9.1...v0.9.2

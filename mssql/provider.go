@@ -51,6 +51,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_user":                       resourceUser(),
 			"mssql_database_permissions":       resourceDatabasePermissions(),
 			"mssql_database_role":              resourceDatabaseRole(),
+			"mssql_database_role_member":       resourceDatabaseRoleMember(),
 			"mssql_database_schema":            resourceDatabaseSchema(),
 			"mssql_database_schema_permission": resourceDatabaseSchemaPermission(),
 			"mssql_database_object_permission": resourceDatabaseObjectPermission(),
@@ -61,6 +62,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_entraid_login":              resourceEntraIDLogin(),
 			"mssql_server_role":                resourceServerRole(),
 			"mssql_server_role_member":         resourceServerRoleMember(),
+			"mssql_server_permission":          resourceServerPermission(),
 			"mssql_database":                   resourceDatabase(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
@@ -68,6 +70,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_user":                       dataSourceUser(),
 			"mssql_database_permissions":       dataSourceDatabasePermissions(),
 			"mssql_database_role":              dataSourceDatabaseRole(),
+			"mssql_database_role_member":       dataSourceDatabaseRoleMember(),
 			"mssql_database_schema":            dataSourceDatabaseSchema(),
 			"mssql_database_schema_permission": dataSourceDatabaseSchemaPermission(),
 			"mssql_database_object_permission": dataSourceDatabaseObjectPermission(),
@@ -76,6 +79,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_entraid_login":              dataSourceEntraIDLogin(),
 			"mssql_server_role":                dataSourceServerRole(),
 			"mssql_server_role_member":         dataSourceServerRoleMember(),
+			"mssql_server_permission":          dataSourceServerPermission(),
 			"mssql_database":                   dataSourceDatabase(),
 		},
 		ConfigureContextFunc: func(ctx context.Context, data *schema.ResourceData) (interface{}, diag.Diagnostics) {

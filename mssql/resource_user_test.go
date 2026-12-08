@@ -849,6 +849,13 @@ func testAccCheckDatabaseUserWorks(resource string, username, password string) r
 		if rs.Primary.ID == "" {
 			return fmt.Errorf("no record ID is set")
 		}
+		admin, err := getTestConnector(rs.Primary.Attributes)
+		if err != nil {
+			return err
+		}
+		if err = admin.FlushAuthCache(rs.Primary.Attributes[databaseProp]); err != nil {
+			return fmt.Errorf("error: %s", err)
+		}
 		connector, err := getTestUserConnector(rs.Primary.Attributes, username, password)
 		if err != nil {
 			return err
