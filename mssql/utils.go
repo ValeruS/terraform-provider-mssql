@@ -92,6 +92,14 @@ func getDatabaseOptionsID(data *schema.ResourceData) string {
 	return fmt.Sprintf("sqlserver://%s:%s/%s/options", host, port, database)
 }
 
+func getExternalDatasourceID(data *schema.ResourceData) string {
+	host := data.Get(serverProp + ".0.host").(string)
+	port := data.Get(serverProp + ".0.port").(string)
+	database := data.Get(databaseProp).(string)
+	datasourcename := data.Get(datasourcenameProp).(string)
+	return fmt.Sprintf("sqlserver://%s:%s/%s/externaldatasource/%s", host, port, database, datasourcename)
+}
+
 func getAzureExternalDatasourceID(data *schema.ResourceData) string {
 	host := data.Get(serverProp + ".0.host").(string)
 	port := data.Get(serverProp + ".0.port").(string)

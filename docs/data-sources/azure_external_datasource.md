@@ -4,6 +4,8 @@ The `mssql_azure_external_datasource` obtains information about an external data
 
 -> Only supported on Azure SQL Database, for the `RDBMS` and `BLOB_STORAGE` types.
 
+~> **Deprecated:** Use the `mssql_external_datasource` data source instead, which supports SQL Server and Azure SQL Database.
+
 ## Example Usage
 
 ```hcl
