@@ -12,7 +12,8 @@ import (
 
 func datasourceAzureExternalDatasource() *schema.Resource {
 	return &schema.Resource{
-		ReadContext: datasourceAzureExternalDatasourceRead,
+		DeprecationMessage: "mssql_azure_external_datasource is deprecated, use the mssql_external_datasource data source instead.",
+		ReadContext:        datasourceAzureExternalDatasourceRead,
 		Schema: map[string]*schema.Schema{
 			serverProp: {
 				Type:     schema.TypeList,
