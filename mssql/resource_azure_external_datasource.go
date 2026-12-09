@@ -15,10 +15,11 @@ import (
 
 func resourceAzureExternalDatasource() *schema.Resource {
 	return &schema.Resource{
-		CreateContext: resourceAzureExternalDatasourceCreate,
-		ReadContext:   resourceAzureExternalDatasourceRead,
-		UpdateContext: resourceAzureExternalDatasourceUpdate,
-		DeleteContext: resourceAzureExternalDatasourceDelete,
+		DeprecationMessage: "mssql_azure_external_datasource is deprecated, use the mssql_external_datasource resource instead.",
+		CreateContext:      resourceAzureExternalDatasourceCreate,
+		ReadContext:        resourceAzureExternalDatasourceRead,
+		UpdateContext:      resourceAzureExternalDatasourceUpdate,
+		DeleteContext:      resourceAzureExternalDatasourceDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceAzureExternalDatasourceImport,
 		},

@@ -72,6 +72,7 @@ type TestConnector interface {
 	GetDatabaseObjectPermission(database, schemaName, objectName, columnName, principalName string) (*model.DatabaseObjectPermission, error)
 	GetDatabaseCredential(database, name string) (*model.DatabaseCredential, error)
 	GetAzureExternalDatasource(database, name string) (*model.AzureExternalDatasource, error)
+	GetExternalDatasource(database, name string) (*model.ExternalDatasource, error)
 	GetDatabaseMasterkey(database string) (*model.DatabaseMasterkey, error)
 	DataBaseExecuteScript(database string, sqlscript string) error
 	GetEntraIDLogin(name string) (*model.EntraIDLogin, error)
@@ -203,6 +204,10 @@ func (t testConnector) GetDatabaseCredential(database, credentialName string) (*
 
 func (t testConnector) GetAzureExternalDatasource(database, datasourceName string) (*model.AzureExternalDatasource, error) {
 	return t.c.(AzureExternalDatasourceConnector).GetAzureExternalDatasource(context.Background(), database, datasourceName)
+}
+
+func (t testConnector) GetExternalDatasource(database, datasourceName string) (*model.ExternalDatasource, error) {
+	return t.c.(ExternalDatasourceConnector).GetExternalDatasource(context.Background(), database, datasourceName)
 }
 
 func (t testConnector) GetDatabaseMasterkey(database string) (*model.DatabaseMasterkey, error) {

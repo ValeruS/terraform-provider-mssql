@@ -4,6 +4,8 @@ The `mssql_azure_external_datasource` resource allows you to create and manage e
 
 -> Only supported on Azure SQL Database, for the `RDBMS` and `BLOB_STORAGE` types.
 
+~> **Deprecated:** Use the `mssql_external_datasource` resource instead, which supports SQL Server and Azure SQL Database.
+
 ## Example Usage
 
 ```hcl

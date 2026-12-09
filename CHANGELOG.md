@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0]
+
+### Added
+
+- `mssql_external_datasource` resource and data source: manage and read the external data sources of a database on
+  SQL Server and Azure SQL Database. `type` is optional (`BLOB_STORAGE`, `RDBMS` or `SHARD_MAP_MANAGER`): leave it out
+  for a data source whose kind comes from the prefix of `location`, such as `abs://` or `s3://`. `credential_name` is
+  optional, and removing it creates the data source again. `remote_database_name` and `shard_map_name` are supported
+  on Azure SQL Database only, `connection_options` and `pushdown` on SQL Server only. Import with
+  `.../<database>/externaldatasource/<name>`
+
+### Changed
+
+- `mssql_azure_external_datasource` resource and data source are deprecated; use `mssql_external_datasource` instead
+
 ## [0.13.0]
 
 ### Added
@@ -430,7 +445,8 @@ Initial release.
 ### Fixed
 - Fixed issue where resource property updates (including password, secrets, default_language, default_database) were not properly triggering resource recreation when the SQL Server-side update operation failed
 
-[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.10.0...v0.11.0
