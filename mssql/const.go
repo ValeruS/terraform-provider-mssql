@@ -29,6 +29,8 @@ const (
 	defaultDatabaseProp           = "default_database"
 	defaultDatabaseDefault        = "master"
 	defaultLanguageProp           = "default_language"
+	checkPolicyProp               = "check_policy"
+	checkExpirationProp           = "check_expiration"
 	datasourcenameProp            = "data_source_name"
 	datasourceIdProp              = "data_source_id"
 	locationProp                  = "location"

@@ -41,6 +41,14 @@ func dataSourceLogin() *schema.Resource {
 				Type:     schema.TypeString,
 				Computed: true,
 			},
+			checkPolicyProp: {
+				Type:     schema.TypeBool,
+				Computed: true,
+			},
+			checkExpirationProp: {
+				Type:     schema.TypeBool,
+				Computed: true,
+			},
 		},
 		Timeouts: &schema.ResourceTimeout{
 			Read: defaultTimeout,
@@ -76,6 +84,12 @@ func dataSourceLoginRead(ctx context.Context, data *schema.ResourceData, meta in
 			return diag.FromErr(err)
 		}
 		if err = data.Set(defaultLanguageProp, login.DefaultLanguage); err != nil {
+			return diag.FromErr(err)
+		}
+		if err = data.Set(checkPolicyProp, login.CheckPolicy); err != nil {
+			return diag.FromErr(err)
+		}
+		if err = data.Set(checkExpirationProp, login.CheckExpiration); err != nil {
 			return diag.FromErr(err)
 		}
 		data.SetId(getLoginID(data))
