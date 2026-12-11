@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0]
+
+### Added
+
+- `mssql_login` `check_policy` (default `true`) and `check_expiration` (default `false`): set `CHECK_POLICY` and
+  `CHECK_EXPIRATION` of the login. `check_expiration` can only be `true` when `check_policy` is `true`. They do not
+  apply to Azure SQL Database. The `mssql_login` data source returns both
+
+### Changed
+
+- `mssql_login` renames the login in place when `login_name` changes, instead of creating it again, so its SID and the
+  database users mapped to it are kept
+- `mssql_login` `sid` is checked at plan time to be `0x` followed by hexadecimal digits
+
+### Fixed
+
+- `mssql_login` `default_database` and `default_language` are applied on Azure SQL Managed Instance; they were skipped
+  as on Azure SQL Database
+
 ## [0.14.0]
 
 ### Added
@@ -445,7 +464,8 @@ Initial release.
 ### Fixed
 - Fixed issue where resource property updates (including password, secrets, default_language, default_database) were not properly triggering resource recreation when the SQL Server-side update operation failed
 
-[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.11.0...v0.12.0

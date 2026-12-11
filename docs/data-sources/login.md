@@ -64,3 +64,5 @@ The following attributes are exported:
 * `sid` - The security identifier (SID).
 * `default_database` - Default database assigned to the login.
 * `default_language` - Default language assigned to the login.
+* `check_policy` - Whether the Windows password policies are enforced on the login. Always `true` on Azure SQL Database.
+* `check_expiration` - Whether the password expiration policy is enforced on the login. Always `false` on Azure SQL Database.

@@ -26,6 +26,8 @@ func TestAccLogin_Local_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr("mssql_login.basic", "password", "valueIsH8kd$¡"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "default_database", "master"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "default_language", "us_english"),
+					resource.TestCheckResourceAttr("mssql_login.basic", "check_policy", "true"),
+					resource.TestCheckResourceAttr("mssql_login.basic", "check_expiration", "false"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "server.#", "1"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "server.0.host", "localhost"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "server.0.port", "1433"),
@@ -100,6 +102,8 @@ func TestAccLogin_Azure_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr("mssql_login.basic", "password", "valueIsH8kd$¡"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "default_database", "master"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "default_language", "us_english"),
+					resource.TestCheckResourceAttr("mssql_login.basic", "check_policy", "true"),
+					resource.TestCheckResourceAttr("mssql_login.basic", "check_expiration", "false"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "server.#", "1"),
 					resource.TestCheckResourceAttr("mssql_login.basic", "server.0.host", os.Getenv("TF_ACC_SQL_SERVER")),
 					resource.TestCheckResourceAttr("mssql_login.basic", "server.0.port", "1433"),
@@ -153,10 +157,11 @@ func TestAccLogin_Local_UpdateLoginName(t *testing.T) {
 		CheckDestroy:      func(state *terraform.State) error { return testAccCheckLoginDestroy(state) },
 		Steps: []resource.TestStep{
 			{
-				Config: testAccCheckLogin(t, "test_update", "login", map[string]interface{}{"login_name": "login_update_pre", "password": "valueIsH8kd$¡"}),
+				Config: testAccCheckLogin(t, "test_update", "login", map[string]interface{}{"login_name": "login_update_pre", "password": "valueIsH8kd$¡", "sid": "0xB7BDEF7990D03541BAA2AD73E4FF18E8"}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("mssql_login.test_update", "login_name", "login_update_pre"),
 					testAccCheckLoginExists("mssql_login.test_update"),
+					resource.TestCheckResourceAttr("mssql_login.test_update", "sid", "0xB7BDEF7990D03541BAA2AD73E4FF18E8"),
 					testAccCheckLoginWorks("mssql_login.test_update", "valueIsH8kd$¡"),
 				),
 			},
@@ -165,6 +170,7 @@ func TestAccLogin_Local_UpdateLoginName(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("mssql_login.test_update", "login_name", "login_update_post"),
 					testAccCheckLoginExists("mssql_login.test_update"),
+					resource.TestCheckResourceAttr("mssql_login.test_update", "sid", "0xB7BDEF7990D03541BAA2AD73E4FF18E8"),
 					testAccCheckLoginWorks("mssql_login.test_update", "valueIsH8kd$¡"),
 				),
 			},
@@ -249,6 +255,94 @@ func TestAccLogin_Local_UpdateDefaultLanguage(t *testing.T) {
 		}})
 }
 
+func TestAccLogin_Local_CheckPolicy(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { testAccPreCheck(t) },
+		IsUnitTest:        runLocalAccTests,
+		ProviderFactories: testAccProviders,
+		CheckDestroy:      func(state *terraform.State) error { return testAccCheckLoginDestroy(state) },
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCheckLogin(t, "test_policy", "login", map[string]interface{}{"login_name": "login_policy", "password": "valueIsH8kd$¡", "check_policy": "false"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_policy", "false"),
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_expiration", "false"),
+					testAccCheckLoginExists("mssql_login.test_policy", Check{"check_policy", "==", false}, Check{"check_expiration", "==", false}),
+					testAccCheckLoginWorks("mssql_login.test_policy", "valueIsH8kd$¡"),
+				),
+			},
+			{
+				Config: testAccCheckLogin(t, "test_policy", "login", map[string]interface{}{"login_name": "login_policy", "password": "valueIsH8kd$¡", "check_policy": "true", "check_expiration": "true"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_policy", "true"),
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_expiration", "true"),
+					testAccCheckLoginExists("mssql_login.test_policy", Check{"check_policy", "==", true}, Check{"check_expiration", "==", true}),
+					testAccCheckLoginWorks("mssql_login.test_policy", "valueIsH8kd$¡"),
+				),
+			},
+			{
+				Config: testAccCheckLogin(t, "test_policy", "login", map[string]interface{}{"login_name": "login_policy", "password": "valueIsH8kd$¡", "check_policy": "false", "check_expiration": "false"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_policy", "false"),
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_expiration", "false"),
+					testAccCheckLoginExists("mssql_login.test_policy", Check{"check_policy", "==", false}, Check{"check_expiration", "==", false}),
+					testAccCheckLoginWorks("mssql_login.test_policy", "valueIsH8kd$¡"),
+				),
+			},
+			{
+				Config: testAccCheckLogin(t, "test_policy", "login", map[string]interface{}{"login_name": "login_policy", "password": "valueIsH8kd$¡"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_policy", "true"),
+					resource.TestCheckResourceAttr("mssql_login.test_policy", "check_expiration", "false"),
+					testAccCheckLoginExists("mssql_login.test_policy", Check{"check_policy", "==", true}, Check{"check_expiration", "==", false}),
+					testAccCheckLoginWorks("mssql_login.test_policy", "valueIsH8kd$¡"),
+				),
+			},
+		}})
+}
+
+func TestAccLogin_Local_CheckExpiration(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { testAccPreCheck(t) },
+		IsUnitTest:        runLocalAccTests,
+		ProviderFactories: testAccProviders,
+		CheckDestroy:      func(state *terraform.State) error { return testAccCheckLoginDestroy(state) },
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCheckLogin(t, "test_expiration", "login", map[string]interface{}{"login_name": "login_expiration", "password": "valueIsH8kd$¡", "check_expiration": "true"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("mssql_login.test_expiration", "check_policy", "true"),
+					resource.TestCheckResourceAttr("mssql_login.test_expiration", "check_expiration", "true"),
+					testAccCheckLoginExists("mssql_login.test_expiration", Check{"check_policy", "==", true}, Check{"check_expiration", "==", true}),
+					testAccCheckLoginWorks("mssql_login.test_expiration", "valueIsH8kd$¡"),
+				),
+			},
+			{
+				Config: testAccCheckLogin(t, "test_expiration", "login", map[string]interface{}{"login_name": "login_expiration", "password": "valueIsH8kd$¡"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("mssql_login.test_expiration", "check_policy", "true"),
+					resource.TestCheckResourceAttr("mssql_login.test_expiration", "check_expiration", "false"),
+					testAccCheckLoginExists("mssql_login.test_expiration", Check{"check_policy", "==", true}, Check{"check_expiration", "==", false}),
+					testAccCheckLoginWorks("mssql_login.test_expiration", "valueIsH8kd$¡"),
+				),
+			},
+		}})
+}
+
+func TestAccLogin_Local_CheckPolicy_Validate(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { testAccPreCheck(t) },
+		IsUnitTest:        runLocalAccTests,
+		ProviderFactories: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccCheckLogin(t, "policy_validate", "login", map[string]interface{}{"login_name": "login_policy_validate", "password": "valueIsH8kd$¡", "check_policy": "false", "check_expiration": "true"}),
+				ExpectError: regexp.MustCompile("check_expiration cannot be true when check_policy is false"),
+			},
+		},
+	})
+}
+
 func TestAccLogin_Azure_UpdateLoginName(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
@@ -256,10 +350,11 @@ func TestAccLogin_Azure_UpdateLoginName(t *testing.T) {
 		CheckDestroy:      func(state *terraform.State) error { return testAccCheckLoginDestroy(state) },
 		Steps: []resource.TestStep{
 			{
-				Config: testAccCheckLogin(t, "test_update", "azure", map[string]interface{}{"login_name": "login_update_pre", "password": "valueIsH8kd$¡"}),
+				Config: testAccCheckLogin(t, "test_update", "azure", map[string]interface{}{"login_name": "login_update_pre", "password": "valueIsH8kd$¡", "sid": "0x01060000000000640000000000000000BAF5FC800B97EF49AC6FD89469C4987F"}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("mssql_login.test_update", "login_name", "login_update_pre"),
 					testAccCheckLoginExists("mssql_login.test_update"),
+					resource.TestCheckResourceAttr("mssql_login.test_update", "sid", "0x01060000000000640000000000000000BAF5FC800B97EF49AC6FD89469C4987F"),
 				),
 			},
 			{
@@ -267,6 +362,7 @@ func TestAccLogin_Azure_UpdateLoginName(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("mssql_login.test_update", "login_name", "login_update_post"),
 					testAccCheckLoginExists("mssql_login.test_update"),
+					resource.TestCheckResourceAttr("mssql_login.test_update", "sid", "0x01060000000000640000000000000000BAF5FC800B97EF49AC6FD89469C4987F"),
 				),
 			},
 		}})
@@ -447,6 +543,8 @@ func testAccCheckLogin(t *testing.T, name string, login string, data map[string]
 				{{ with .sid }}sid = "{{ . }}"{{ end }}
 				{{ with .default_database }}default_database = "{{ . }}"{{ end }}
 				{{ with .default_language }}default_language = "{{ . }}"{{ end }}
+				{{ with .check_policy }}check_policy = {{ . }}{{ end }}
+				{{ with .check_expiration }}check_expiration = {{ . }}{{ end }}
 			}
 			{{ with .user_database }}
 			resource "mssql_user" "{{ $.name }}" {
@@ -533,14 +631,18 @@ func testAccCheckLoginExists(resource string, checks ...Check) resource.TestChec
 				actual = login.DefaultDatabase
 			case "default_language":
 				actual = login.DefaultLanguage
+			case "check_policy":
+				actual = login.CheckPolicy
+			case "check_expiration":
+				actual = login.CheckExpiration
 			default:
 				return fmt.Errorf("unknown property %s", check.name)
 			}
 			if (check.op == "" || check.op == "==") && check.expected != actual {
-				return fmt.Errorf("expected %s == %s, got %s", check.name, check.expected, actual)
+				return fmt.Errorf("expected %s == %v, got %v", check.name, check.expected, actual)
 			}
 			if check.op == "!=" && check.expected == actual {
-				return fmt.Errorf("expected %s != %s, got %s", check.name, check.expected, actual)
+				return fmt.Errorf("expected %s != %v, got %v", check.name, check.expected, actual)
 			}
 		}
 		return nil

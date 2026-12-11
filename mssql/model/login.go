@@ -6,4 +6,6 @@ type Login struct {
 	SIDStr          string
 	DefaultDatabase string
 	DefaultLanguage string
+	CheckPolicy     bool
+	CheckExpiration bool
 }

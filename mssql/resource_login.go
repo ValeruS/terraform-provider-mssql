@@ -3,6 +3,7 @@ package mssql
 import (
 	"context"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/pkg/errors"
 )
 
@@ -22,6 +24,13 @@ func resourceLogin() *schema.Resource {
 		DeleteContext: resourceLoginDelete,
 		Importer: &schema.ResourceImporter{
 			StateContext: resourceLoginImport,
+		},
+		CustomizeDiff: func(ctx context.Context, data *schema.ResourceDiff, m interface{}) error {
+			// SQL Server turns CHECK_EXPIRATION off when CHECK_POLICY is turned off
+			if data.Get(checkExpirationProp).(bool) && !data.Get(checkPolicyProp).(bool) {
+				return errors.Errorf("%s cannot be true when %s is false", checkExpirationProp, checkPolicyProp)
+			}
+			return nil
 		},
 		Schema: map[string]*schema.Schema{
 			serverProp: {
@@ -35,7 +44,6 @@ func resourceLogin() *schema.Resource {
 			loginNameProp: {
 				Type:         schema.TypeString,
 				Required:     true,
-				ForceNew:     true,
 				ValidateFunc: validate.SQLIdentifier,
 			},
 			passwordProp: {
@@ -64,6 +72,10 @@ func resourceLogin() *schema.Resource {
 				Optional: true,
 				ForceNew: true,
 				Computed: true,
+				ValidateFunc: validation.StringMatch(
+					regexp.MustCompile(`^0x([0-9A-Fa-f]{2})+$`),
+					"sid must be 0x followed by an even number of hexadecimal digits, such as 0x1A2B",
+				),
 				// The SID is read back in upper case hex, as 0x1A2B...
 				DiffSuppressFunc: func(k, old, new string, data *schema.ResourceData) bool {
 					return strings.EqualFold(old, new)
@@ -84,6 +96,16 @@ func resourceLogin() *schema.Resource {
 					return (old == "" && new == "us_english") || (old == "us_english" && new == "")
 				},
 			},
+			checkPolicyProp: {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Default:  true,
+			},
+			checkExpirationProp: {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Default:  false,
+			},
 			principalIdProp: {
 				Type:     schema.TypeInt,
 				Computed: true,
@@ -99,9 +121,9 @@ func resourceLogin() *schema.Resource {
 }
 
 type LoginConnector interface {
-	CreateLogin(ctx context.Context, name, password, sid, defaultDatabase, defaultLanguage string) error
+	CreateLogin(ctx context.Context, name, password, sid, defaultDatabase, defaultLanguage string, checkPolicy, checkExpiration bool) error
 	GetLogin(ctx context.Context, name string) (*model.Login, error)
-	UpdateLogin(ctx context.Context, name, password, defaultDatabase, defaultLanguage string) error
+	UpdateLogin(ctx context.Context, oldName, name, password, defaultDatabase, defaultLanguage string, checkPolicy, checkExpiration bool) error
 	DeleteLogin(ctx context.Context, name string) error
 	CheckLoginPassword(ctx context.Context, name, password string) (bool, error)
 }
@@ -125,13 +147,15 @@ func resourceLoginCreate(ctx context.Context, data *schema.ResourceData, meta in
 	sid := data.Get(sidStrProp).(string)
 	defaultDatabase := data.Get(defaultDatabaseProp).(string)
 	defaultLanguage := data.Get(defaultLanguageProp).(string)
+	checkPolicy := data.Get(checkPolicyProp).(bool)
+	checkExpiration := data.Get(checkExpirationProp).(bool)
 
 	connector, err := getLoginConnector(meta, data)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	if err = connector.CreateLogin(ctx, loginName, password, sid, defaultDatabase, defaultLanguage); err != nil {
+	if err = connector.CreateLogin(ctx, loginName, password, sid, defaultDatabase, defaultLanguage, checkPolicy, checkExpiration); err != nil {
 		return diag.FromErr(errors.Wrapf(err, "unable to create login [%s]", loginName))
 	}
 
@@ -173,6 +197,12 @@ func resourceLoginRead(ctx context.Context, data *schema.ResourceData, meta inte
 		if err = data.Set(defaultLanguageProp, login.DefaultLanguage); err != nil {
 			return diag.FromErr(err)
 		}
+		if err = data.Set(checkPolicyProp, login.CheckPolicy); err != nil {
+			return diag.FromErr(err)
+		}
+		if err = data.Set(checkExpirationProp, login.CheckExpiration); err != nil {
+			return diag.FromErr(err)
+		}
 	}
 
 	return nil
@@ -182,7 +212,8 @@ func resourceLoginUpdate(ctx context.Context, data *schema.ResourceData, meta in
 	logger := loggerFromMeta(meta, "login", "update")
 	logger.Debug().Msgf("Update %s", data.Id())
 
-	loginName := data.Get(loginNameProp).(string)
+	oldLoginName, newLoginName := data.GetChange(loginNameProp)
+	loginName := newLoginName.(string)
 	// Only include password in the update if it has changed. For password_wo
 	// the change is signalled by password_wo_version, as the value itself is
 	// never stored in state. An empty password keeps the existing one.
@@ -201,10 +232,12 @@ func resourceLoginUpdate(ctx context.Context, data *schema.ResourceData, meta in
 	}
 	defaultDatabase := data.Get(defaultDatabaseProp).(string)
 	defaultLanguage := data.Get(defaultLanguageProp).(string)
+	checkPolicy := data.Get(checkPolicyProp).(bool)
+	checkExpiration := data.Get(checkExpirationProp).(bool)
 
 	// Store old values for all properties that might change
 	oldValues := make(map[string]interface{})
-	for _, prop := range []string{passwordProp, passwordWoVersionProp, defaultDatabaseProp, defaultLanguageProp} {
+	for _, prop := range []string{loginNameProp, passwordProp, passwordWoVersionProp, defaultDatabaseProp, defaultLanguageProp, checkPolicyProp, checkExpirationProp} {
 		if data.HasChange(prop) {
 			oldValue, _ := data.GetChange(prop)
 			oldValues[prop] = oldValue
@@ -216,7 +249,7 @@ func resourceLoginUpdate(ctx context.Context, data *schema.ResourceData, meta in
 		return diag.FromErr(err)
 	}
 
-	if err = connector.UpdateLogin(ctx, loginName, password, defaultDatabase, defaultLanguage); err != nil {
+	if err = connector.UpdateLogin(ctx, oldLoginName.(string), loginName, password, defaultDatabase, defaultLanguage, checkPolicy, checkExpiration); err != nil {
 		// If update fails, revert all changed values in the state
 		for prop, oldValue := range oldValues {
 			if err := data.Set(prop, oldValue); err != nil {
@@ -341,6 +374,12 @@ func resourceLoginImport(ctx context.Context, data *schema.ResourceData, meta in
 		return nil, err
 	}
 	if err = data.Set(defaultLanguageProp, login.DefaultLanguage); err != nil {
+		return nil, err
+	}
+	if err = data.Set(checkPolicyProp, login.CheckPolicy); err != nil {
+		return nil, err
+	}
+	if err = data.Set(checkExpirationProp, login.CheckExpiration); err != nil {
 		return nil, err
 	}
 
