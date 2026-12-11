@@ -2,7 +2,7 @@
 
 The `mssql_database` resource allows you to create and manage databases on a SQL Server instance.
 
--> **Azure SQL Database note:** Although `CREATE DATABASE` can be executed via T-SQL on Azure SQL Database, doing so bypasses Azure Resource Manager entirely. That means you have no control over service tier, compute size (DTUs/vCores), elastic pool membership, backup retention, or geo-replication — all of which must be configured through the Azure API. Use `azurerm_mssql_database` for Azure SQL Database lifecycle management, then use this provider to manage objects *within* those databases (users, roles, permissions, schemas). This resource will return an error if applied against an Azure SQL Database.
+-> **Azure SQL Database note:** Although `CREATE DATABASE` can be executed via T-SQL on Azure SQL Database, doing so bypasses Azure Resource Manager entirely. That means you have no control over service tier, compute size (DTUs/vCores), elastic pool membership, backup retention, or geo-replication — all of which must be configured through the Azure API. Use `azurerm_mssql_database` for Azure SQL Database lifecycle management, then use this provider to manage objects *within* those databases (users, roles, permissions, schemas).
 
 ## Example Usage
 
@@ -39,6 +39,43 @@ resource "mssql_database" "example" {
 }
 ```
 
+### With explicit data and log files
+
+```hcl
+resource "mssql_database" "example" {
+  server {
+    host = "localhost"
+    login {
+      username = "sa"
+      password = "MySuperSecr3t!"
+    }
+  }
+
+  database_name = "example-db"
+
+  primary_file {
+    name           = "example_data"
+    filename       = "/var/opt/mssql/data/example_data.mdf"
+    size_mb        = 100
+    max_size_mb    = 1024
+    file_growth_mb = 64
+  }
+
+  primary_file {
+    name     = "example_data2"
+    filename = "/var/opt/mssql/data/example_data2.ndf"
+  }
+
+  log_file {
+    name           = "example_log"
+    filename       = "/var/opt/mssql/data/example_log.ldf"
+    size_mb        = 50
+    max_size_mb    = -1
+    file_growth_mb = 64
+  }
+}
+```
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -46,6 +83,20 @@ The following arguments are supported:
 * `server` - (Required) Server and login details for the SQL Server. The attributes supported in the `server` block are detailed below.
 * `database_name` - (Required) The name of the database. Changing this resource property modifies the existing resource.
 * `collation` - (Optional) The collation of the database, e.g. `SQL_Latin1_General_CP1_CI_AS`. If not specified, the server's default collation is used. Changing this resource property modifies the existing resource.
+* `primary_file` - (Optional) One or more data files of the `PRIMARY` filegroup. The first block is the primary data file (`.mdf`); the others are secondary data files. The attributes supported in the `primary_file` block are detailed below. If not specified, SQL Server creates one file in its default data directory.
+* `log_file` - (Optional) One or more transaction log files of the database. Requires `primary_file`. The attributes supported in the `log_file` block are detailed below. If not specified, SQL Server creates one file in its default log directory.
+
+-> **Note:** `primary_file` and `log_file` are not supported on Azure SQL Managed Instance, where the files are managed by Azure. On AWS RDS the files must be placed under `D:\rdsdbdata\DATA\`. The directory must exist and the SQL Server service account must be able to write to it.
+
+The `primary_file` and `log_file` blocks support the following arguments:
+
+* `name` - (Required) The logical name of the file. Changing this resource property renames the file in place.
+* `filename` - (Required) The path and file name used by the operating system. Files are matched by `filename`: a block with a new `filename` adds the file to the existing database, and a removed block removes the file. SQL Server removes only an empty file. The first `primary_file` and the first `log_file` cannot be changed or removed after the database is created, because moving a file requires taking the database offline.
+* `size_mb` - (Optional) The size of the file in MB. If not specified, the size of the corresponding file of the `model` database is used. The file grows by itself and cannot be shrunk with `ALTER DATABASE`, so only a size larger than the current size is applied: a smaller or equal value shows no difference in the plan.
+* `max_size_mb` - (Optional) The maximum size the file can grow to, in MB, or `-1` for `UNLIMITED`. If not specified, the file can grow until the disk is full. It cannot be smaller than the current size of the file. A log file reports `UNLIMITED` as 2 TB, which is read as `-1`.
+* `file_growth_mb` - (Optional) The growth of the file in MB, or `0` to turn off automatic growth. If not specified, the growth of the corresponding file of the `model` database is used. A file that grows by a percentage, set outside of Terraform, reads `-1`; setting a value changes it to a growth in MB.
+
+-> **Note:** Add new files at the end of the list. Data files in other filegroups are not managed and are not shown.
 
 The `server` block supports the following arguments:
 
@@ -85,6 +136,8 @@ The following attributes are exported:
 * `database_id` - The internal numeric ID of the database.
 * `collation` - The collation of the database. Populated from the server when not explicitly set.
 * `compatibility_level` - Compatibility level.
+* `primary_file` - The data files of the `PRIMARY` filegroup, populated from the server when not explicitly set.
+* `log_file` - The transaction log files of the database, populated from the server when not explicitly set.
 
 ## Import
 

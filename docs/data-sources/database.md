@@ -71,3 +71,13 @@ The following attributes are exported:
 * `database_id` - The internal numeric ID of the database.
 * `collation` - The collation of the database.
 * `compatibility_level` - Compatibility level.
+* `primary_file` - The data files of the `PRIMARY` filegroup, the primary data file first. The attributes exported in the `primary_file` block are detailed below.
+* `log_file` - The transaction log files of the database. The attributes exported in the `log_file` block are detailed below.
+
+The `primary_file` and `log_file` blocks export the following attributes:
+
+* `name` - The logical name of the file.
+* `filename` - The path and file name used by the operating system.
+* `size_mb` - The current size of the file in MB.
+* `max_size_mb` - The maximum size of the file in MB, or `-1` for `UNLIMITED`.
+* `file_growth_mb` - The growth of the file in MB, `0` when automatic growth is off, or `-1` when the file grows by a percentage.

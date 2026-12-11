@@ -3,6 +3,7 @@ package mssql
 import (
 	"context"
 
+	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -38,6 +39,62 @@ func dataSourceDatabase() *schema.Resource {
 			compatibilityLevelProp: {
 				Type:     schema.TypeInt,
 				Computed: true,
+			},
+			primaryFileProp: {
+				Type:     schema.TypeList,
+				Computed: true,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						nameProp: {
+							Type:     schema.TypeString,
+							Computed: true,
+						},
+						filenameProp: {
+							Type:     schema.TypeString,
+							Computed: true,
+						},
+						sizeMBProp: {
+							Type:     schema.TypeInt,
+							Computed: true,
+						},
+						maxSizeMBProp: {
+							Type:     schema.TypeInt,
+							Computed: true,
+						},
+						fileGrowthMBProp: {
+							Type:     schema.TypeInt,
+							Computed: true,
+						},
+					},
+				},
+			},
+			logFileProp: {
+				Type:     schema.TypeList,
+				Computed: true,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						nameProp: {
+							Type:     schema.TypeString,
+							Computed: true,
+						},
+						filenameProp: {
+							Type:     schema.TypeString,
+							Computed: true,
+						},
+						sizeMBProp: {
+							Type:     schema.TypeInt,
+							Computed: true,
+						},
+						maxSizeMBProp: {
+							Type:     schema.TypeInt,
+							Computed: true,
+						},
+						fileGrowthMBProp: {
+							Type:     schema.TypeInt,
+							Computed: true,
+						},
+					},
+				},
 			},
 		},
 		Timeouts: &schema.ResourceTimeout{
@@ -78,6 +135,15 @@ func dataSourceDatabaseRead(ctx context.Context, data *schema.ResourceData, meta
 	}
 	if err = data.Set(compatibilityLevelProp, db.CompatibilityLevel); err != nil {
 		return diag.FromErr(err)
+	}
+	for prop, serverFiles := range map[string][]model.DatabaseFile{primaryFileProp: db.PrimaryFiles, logFileProp: db.LogFiles} {
+		files := make([]map[string]interface{}, 0, len(serverFiles))
+		for _, file := range serverFiles {
+			files = append(files, map[string]interface{}{nameProp: file.Name, filenameProp: file.Filename, sizeMBProp: *file.SizeMB, maxSizeMBProp: *file.MaxSizeMB, fileGrowthMBProp: *file.FileGrowthMB})
+		}
+		if err = data.Set(prop, files); err != nil {
+			return diag.FromErr(err)
+		}
 	}
 
 	data.SetId(getDatabaseID(data))
