@@ -109,69 +109,6 @@ func (c *Connector) CreateDatabase(ctx context.Context, databaseName string, col
 		)
 }
 
-func (c *Connector) AddDatabaseFile(ctx context.Context, databaseName string, file model.DatabaseFile, isLog bool) error {
-	cmd := `DECLARE @sql nvarchar(max)
-			SET @sql = 'ALTER DATABASE ' + QuoteName(@databaseName) +
-						CASE WHEN @isLog = 1 THEN ' ADD LOG FILE ' ELSE ' ADD FILE ' END +
-						'(NAME = ' + QuoteName(@logicalName) + ', FILENAME = ''' + REPLACE(@physicalName, '''', '''''') + '''' +
-						ISNULL(', SIZE = ' + CAST(@sizeMb AS nvarchar(10)) + 'MB', '') +
-						ISNULL(', MAXSIZE = ' + CASE WHEN @maxSizeMb = -1 THEN 'UNLIMITED' ELSE CAST(@maxSizeMb AS nvarchar(10)) + 'MB' END, '') +
-						ISNULL(', FILEGROWTH = ' + CAST(@fileGrowthMb AS nvarchar(10)) + 'MB', '') + ')' +
-						CASE WHEN @isLog = 1 THEN '' ELSE ' TO FILEGROUP [PRIMARY]' END
-			EXEC (@sql)`
-	return c.
-		ExecContext(ctx, cmd,
-			sql.Named("databaseName", databaseName),
-			sql.Named("logicalName", file.Name),
-			sql.Named("physicalName", file.Filename),
-			sql.Named("sizeMb", file.SizeMB),
-			sql.Named("maxSizeMb", file.MaxSizeMB),
-			sql.Named("fileGrowthMb", file.FileGrowthMB),
-			sql.Named("isLog", isLog),
-		)
-}
-
-// ModifyDatabaseFile changes the size, maximum size and growth of a file: a nil value is left unchanged
-func (c *Connector) ModifyDatabaseFile(ctx context.Context, databaseName string, file model.DatabaseFile) error {
-	cmd := `DECLARE @sql nvarchar(max)
-			SET @sql = 'ALTER DATABASE ' + QuoteName(@databaseName) + ' MODIFY FILE (NAME = ' + QuoteName(@fileName) +
-						ISNULL(', SIZE = ' + CAST(@sizeMb AS nvarchar(10)) + 'MB', '') +
-						ISNULL(', MAXSIZE = ' + CASE WHEN @maxSizeMb = -1 THEN 'UNLIMITED' ELSE CAST(@maxSizeMb AS nvarchar(10)) + 'MB' END, '') +
-						ISNULL(', FILEGROWTH = ' + CAST(@fileGrowthMb AS nvarchar(10)) + 'MB', '') + ')'
-			EXEC (@sql)`
-	return c.
-		ExecContext(ctx, cmd,
-			sql.Named("databaseName", databaseName),
-			sql.Named("fileName", file.Name),
-			sql.Named("sizeMb", file.SizeMB),
-			sql.Named("maxSizeMb", file.MaxSizeMB),
-			sql.Named("fileGrowthMb", file.FileGrowthMB),
-		)
-}
-
-func (c *Connector) RemoveDatabaseFile(ctx context.Context, databaseName string, fileName string) error {
-	cmd := `DECLARE @sql nvarchar(max)
-			SET @sql = 'ALTER DATABASE ' + QuoteName(@databaseName) + ' REMOVE FILE ' + QuoteName(@fileName)
-			EXEC (@sql)`
-	return c.
-		ExecContext(ctx, cmd,
-			sql.Named("databaseName", databaseName),
-			sql.Named("fileName", fileName),
-		)
-}
-
-func (c *Connector) RenameLogicalDatabaseFile(ctx context.Context, databaseName string, fileName string, newFileName string) error {
-	cmd := `DECLARE @sql nvarchar(max)
-			SET @sql = 'ALTER DATABASE ' + QuoteName(@databaseName) + ' MODIFY FILE (NAME = ' + QuoteName(@fileName) + ', NEWNAME = ' + QuoteName(@newFileName) + ')'
-			EXEC (@sql)`
-	return c.
-		ExecContext(ctx, cmd,
-			sql.Named("databaseName", databaseName),
-			sql.Named("fileName", fileName),
-			sql.Named("newFileName", newFileName),
-		)
-}
-
 func (c *Connector) UpdateDatabase(ctx context.Context, databaseName string, newdatabaseName string, collation string) error {
 	cmd := `DECLARE @sql nvarchar(max)
 			SET @sql = 'ALTER DATABASE ' + QuoteName(@databaseName) + ' '

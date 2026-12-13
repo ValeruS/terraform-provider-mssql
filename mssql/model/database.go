@@ -15,6 +15,7 @@ type Database struct {
 type DatabaseFile struct {
 	Name         string `json:"name"`
 	Filename     string `json:"filename"`
+	IsLog        bool   `json:"-"`
 	SizeMB       *int   `json:"size_mb,omitempty"`
 	MaxSizeMB    *int   `json:"max_size_mb,omitempty"`
 	FileGrowthMB *int   `json:"file_growth_mb,omitempty"`

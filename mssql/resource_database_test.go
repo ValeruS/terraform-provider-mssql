@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -207,36 +206,20 @@ func TestAccDatabase_Local_Files_Create(t *testing.T) {
 			{
 				Config: testAccCheckDatabase(t, "local_files_create", "login", map[string]interface{}{
 					"database_name": "tf_acc_test_db_files",
-					"primary_files": []map[string]string{
-						{"name": "tf_acc_test_db_files_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_data.mdf"},
-						{"name": "tf_acc_test_db_files_data2", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_data2.ndf"},
-					},
-					"log_files": []map[string]string{
-						{"name": "tf_acc_test_db_files_log", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_log.ldf"},
-						{"name": "tf_acc_test_db_files_log2", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_log2.ldf"},
-					},
+					"primary_files": []map[string]string{{"name": "tf_acc_test_db_files_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_data.mdf"}},
+					"log_files":     []map[string]string{{"name": "tf_acc_test_db_files_log", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_log.ldf"}},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseExists("mssql_database.local_files_create",
-						Check{"primary_files", "==", []string{
-							"tf_acc_test_db_files_data=/var/opt/mssql/data/tf_acc_test_db_files_data.mdf",
-							"tf_acc_test_db_files_data2=/var/opt/mssql/data/tf_acc_test_db_files_data2.ndf",
-						}},
-						Check{"log_files", "==", []string{
-							"tf_acc_test_db_files_log=/var/opt/mssql/data/tf_acc_test_db_files_log.ldf",
-							"tf_acc_test_db_files_log2=/var/opt/mssql/data/tf_acc_test_db_files_log2.ldf",
-						}},
+						Check{"primary_files", "==", []string{"tf_acc_test_db_files_data=/var/opt/mssql/data/tf_acc_test_db_files_data.mdf"}},
+						Check{"log_files", "==", []string{"tf_acc_test_db_files_log=/var/opt/mssql/data/tf_acc_test_db_files_log.ldf"}},
 					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_create", "primary_file.#", "2"),
+					resource.TestCheckResourceAttr("mssql_database.local_files_create", "primary_file.#", "1"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_create", "primary_file.0.name", "tf_acc_test_db_files_data"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_create", "primary_file.0.filename", "/var/opt/mssql/data/tf_acc_test_db_files_data.mdf"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_create", "primary_file.1.name", "tf_acc_test_db_files_data2"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_create", "primary_file.1.filename", "/var/opt/mssql/data/tf_acc_test_db_files_data2.ndf"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_create", "log_file.#", "2"),
+					resource.TestCheckResourceAttr("mssql_database.local_files_create", "log_file.#", "1"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_create", "log_file.0.name", "tf_acc_test_db_files_log"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_create", "log_file.0.filename", "/var/opt/mssql/data/tf_acc_test_db_files_log.ldf"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_create", "log_file.1.name", "tf_acc_test_db_files_log2"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_create", "log_file.1.filename", "/var/opt/mssql/data/tf_acc_test_db_files_log2.ldf"),
 				),
 			},
 			{
@@ -288,92 +271,6 @@ func TestAccDatabase_Local_Files_Update_Name(t *testing.T) {
 	})
 }
 
-func TestAccDatabase_Local_Files_Add_Remove(t *testing.T) {
-	data := "tf_acc_test_db_files_add_data=/var/opt/mssql/data/tf_acc_test_db_files_add_data.mdf"
-	data2 := "tf_acc_test_db_files_add_data2=/var/opt/mssql/data/tf_acc_test_db_files_add_data2.ndf"
-	data3 := "tf_acc_test_db_files_add_data3=/var/opt/mssql/data/tf_acc_test_db_files_add_data3.ndf"
-	data4 := "tf_acc_test_db_files_add_data4=/var/opt/mssql/data/tf_acc_test_db_files_add_data4.ndf"
-	log := "tf_acc_test_db_files_add_log=/var/opt/mssql/data/tf_acc_test_db_files_add_log.ldf"
-	log2 := "tf_acc_test_db_files_add_log2=/var/opt/mssql/data/tf_acc_test_db_files_add_log2.ldf"
-	files := func(files ...string) []map[string]string {
-		res := make([]map[string]string, 0, len(files))
-		for _, file := range files {
-			parts := strings.SplitN(file, "=", 2)
-			res = append(res, map[string]string{"name": parts[0], "filename": parts[1]})
-		}
-		return res
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		IsUnitTest:        runLocalAccTests,
-		ProviderFactories: testAccProviders,
-		CheckDestroy:      func(state *terraform.State) error { return testAccCheckDatabaseDestroy(state) },
-		Steps: []resource.TestStep{
-			{
-				Config: testAccCheckDatabase(t, "local_files_add", "login", map[string]interface{}{
-					"database_name": "tf_acc_test_db_files_add",
-					"primary_files": files(data, data2, data3),
-					"log_files":     files(log),
-				}),
-				Check: resource.ComposeTestCheckFunc(
-					testAccCheckDatabaseExists("mssql_database.local_files_add",
-						Check{"primary_files", "==", []string{data, data2, data3}},
-						Check{"log_files", "==", []string{log}},
-					),
-				),
-			},
-			{
-				// Removes data2
-				Config: testAccCheckDatabase(t, "local_files_add", "login", map[string]interface{}{
-					"database_name": "tf_acc_test_db_files_add",
-					"primary_files": files(data, data3),
-					"log_files":     files(log),
-				}),
-				Check: resource.ComposeTestCheckFunc(
-					testAccCheckDatabaseExists("mssql_database.local_files_add",
-						Check{"primary_files", "==", []string{data, data3}},
-						Check{"log_files", "==", []string{log}},
-					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_add", "primary_file.#", "2"),
-				),
-			},
-			{
-				// Adds data4, which reuses the file_id of data2 and comes before data3 on the server, and adds log2
-				Config: testAccCheckDatabase(t, "local_files_add", "login", map[string]interface{}{
-					"database_name": "tf_acc_test_db_files_add",
-					"primary_files": files(data, data3, data4),
-					"log_files":     files(log, log2),
-				}),
-				Check: resource.ComposeTestCheckFunc(
-					testAccCheckDatabaseExists("mssql_database.local_files_add",
-						Check{"primary_files", "==", []string{data, data4, data3}},
-						Check{"log_files", "==", []string{log, log2}},
-					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_add", "primary_file.#", "3"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_add", "primary_file.1.name", "tf_acc_test_db_files_add_data3"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_add", "primary_file.2.name", "tf_acc_test_db_files_add_data4"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_add", "log_file.#", "2"),
-				),
-			},
-			{
-				// Removes log2
-				Config: testAccCheckDatabase(t, "local_files_add", "login", map[string]interface{}{
-					"database_name": "tf_acc_test_db_files_add",
-					"primary_files": files(data, data3, data4),
-					"log_files":     files(log),
-				}),
-				Check: resource.ComposeTestCheckFunc(
-					testAccCheckDatabaseExists("mssql_database.local_files_add",
-						Check{"primary_files", "==", []string{data, data4, data3}},
-						Check{"log_files", "==", []string{log}},
-					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_add", "log_file.#", "1"),
-				),
-			},
-		},
-	})
-}
-
 func TestAccDatabase_Local_Files_Update_Filename_ERROR(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
@@ -397,18 +294,18 @@ func TestAccDatabase_Local_Files_Update_Filename_ERROR(t *testing.T) {
 					"database_name": "tf_acc_test_db_files_filename",
 					"primary_files": []map[string]string{{"name": "tf_acc_test_db_files_filename_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_filename_other.mdf"}},
 				}),
-				ExpectError: regexp.MustCompile(`the first file in "primary_file" cannot be changed or removed on an existing database`),
+				ExpectError: regexp.MustCompile(`the filename of "primary_file" cannot be changed on an existing database`),
 			},
 		},
 	})
 }
 
 func TestAccDatabase_Local_Files_Size(t *testing.T) {
-	data := func(size, maxSize, fileGrowth string) map[string]interface{} {
+	data := func(initialSize, maxSize, fileGrowth string) map[string]interface{} {
 		return map[string]interface{}{
 			"database_name": "tf_acc_test_db_files_size",
-			"primary_files": []map[string]string{{"name": "tf_acc_test_db_files_size_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_data.mdf", "size_mb": size, "max_size_mb": maxSize, "file_growth_mb": fileGrowth}},
-			"log_files":     []map[string]string{{"name": "tf_acc_test_db_files_size_log", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_log.ldf", "size_mb": "5", "file_growth_mb": "0"}},
+			"primary_files": []map[string]string{{"name": "tf_acc_test_db_files_size_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_data.mdf", "initial_size_mb": initialSize, "max_size_mb": maxSize, "file_growth_mb": fileGrowth}},
+			"log_files":     []map[string]string{{"name": "tf_acc_test_db_files_size_log", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_log.ldf", "initial_size_mb": "5", "file_growth_mb": "0"}},
 		}
 	}
 	resource.Test(t, resource.TestCase{
@@ -424,6 +321,7 @@ func TestAccDatabase_Local_Files_Size(t *testing.T) {
 						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=10/100/5"}},
 						Check{"log_file_sizes", "==", []string{"tf_acc_test_db_files_size_log=5/-1/0"}},
 					),
+					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.initial_size_mb", "10"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "10"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.max_size_mb", "100"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.file_growth_mb", "5"),
@@ -431,37 +329,21 @@ func TestAccDatabase_Local_Files_Size(t *testing.T) {
 				),
 			},
 			{
-				// The file grows and switches to a percentage growth outside of Terraform: the plan after this step
-				// must stay empty
+				// The initial size is only kept in state; a growth that is no longer in the configuration is not changed
 				Config: testAccCheckDatabase(t, "local_files_size", "login", data("20", "200", "")),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseExists("mssql_database.local_files_size",
-						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=20/200/5"}},
+						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=10/200/5"}},
 					),
-					func(state *terraform.State) error {
-						connector, err := getTestConnector(state.RootModule().Resources["mssql_database.local_files_size"].Primary.Attributes)
-						if err != nil {
-							return err
-						}
-						return connector.DataBaseExecuteScript("tf_acc_test_db_files_size", "ALTER DATABASE [tf_acc_test_db_files_size] MODIFY FILE (NAME = [tf_acc_test_db_files_size_data], SIZE = 30MB, FILEGROWTH = 10%)")
-					},
+					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.initial_size_mb", "20"),
+					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "10"),
 				),
 			},
 			{
-				// A size smaller than the current one is ignored; the percentage growth is read as -1 and replaced
-				Config: testAccCheckDatabase(t, "local_files_size", "login", data("25", "200", "16")),
+				Config: testAccCheckDatabase(t, "local_files_size", "login", data("20", "-1", "0")),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseExists("mssql_database.local_files_size",
-						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=30/200/16"}},
-					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "30"),
-				),
-			},
-			{
-				Config: testAccCheckDatabase(t, "local_files_size", "login", data("40", "-1", "16")),
-				Check: resource.ComposeTestCheckFunc(
-					testAccCheckDatabaseExists("mssql_database.local_files_size",
-						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=40/-1/16"}},
+						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=10/-1/0"}},
 					),
 				),
 			},
@@ -481,7 +363,7 @@ func testAccCheckDatabase(t *testing.T, name string, login string, data map[stri
 				primary_file {
 					name     = "{{ .name }}"
 					filename = "{{ .filename }}"
-					{{ with .size_mb }}size_mb = {{ . }}{{ end }}
+					{{ with .initial_size_mb }}initial_size_mb = {{ . }}{{ end }}
 					{{ with .max_size_mb }}max_size_mb = {{ . }}{{ end }}
 					{{ with .file_growth_mb }}file_growth_mb = {{ . }}{{ end }}
 				}
@@ -490,7 +372,7 @@ func testAccCheckDatabase(t *testing.T, name string, login string, data map[stri
 				log_file {
 					name     = "{{ .name }}"
 					filename = "{{ .filename }}"
-					{{ with .size_mb }}size_mb = {{ . }}{{ end }}
+					{{ with .initial_size_mb }}initial_size_mb = {{ . }}{{ end }}
 					{{ with .max_size_mb }}max_size_mb = {{ . }}{{ end }}
 					{{ with .file_growth_mb }}file_growth_mb = {{ . }}{{ end }}
 				}

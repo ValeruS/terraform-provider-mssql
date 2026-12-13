@@ -66,6 +66,7 @@ func Provider(factory model.ConnectorFactory) *schema.Provider {
 			"mssql_server_permission":          resourceServerPermission(),
 			"mssql_database":                   resourceDatabase(),
 			"mssql_database_options":           resourceDatabaseOptions(),
+			"mssql_database_file":              resourceDatabaseFile(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
 			"mssql_login":                      dataSourceLogin(),
