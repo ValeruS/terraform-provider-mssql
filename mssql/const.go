@@ -63,7 +63,6 @@ const (
 	nameProp                      = "name"
 	filenameProp                  = "filename"
 	sizeMBProp                    = "size_mb"
-	initialSizeMBProp             = "initial_size_mb"
 	emptyFileOnDestroyProp        = "empty_file_on_destroy"
 	maxSizeMBProp                 = "max_size_mb"
 	fileGrowthMBProp              = "file_growth_mb"

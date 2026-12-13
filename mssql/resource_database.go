@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
@@ -70,11 +71,6 @@ func resourceDatabase() *schema.Resource {
 							Required:     true,
 							ValidateFunc: validation.StringIsNotWhiteSpace,
 						},
-						initialSizeMBProp: {
-							Type:         schema.TypeInt,
-							Optional:     true,
-							ValidateFunc: validation.IntAtLeast(1),
-						},
 						maxSizeMBProp: {
 							Type:         schema.TypeInt,
 							Optional:     true,
@@ -88,8 +84,20 @@ func resourceDatabase() *schema.Resource {
 							ValidateFunc: validation.IntAtLeast(0),
 						},
 						sizeMBProp: {
-							Type:     schema.TypeInt,
-							Computed: true,
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.IntAtLeast(1),
+							// The file grows by itself and cannot be shrunk with ALTER DATABASE: only a size larger
+							// than the current one is applied
+							DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
+								oldSize, err := strconv.Atoi(oldValue)
+								if err != nil {
+									return false
+								}
+								newSize, err := strconv.Atoi(newValue)
+								return err == nil && newSize <= oldSize
+							},
 						},
 					},
 				},
@@ -112,11 +120,6 @@ func resourceDatabase() *schema.Resource {
 							Required:     true,
 							ValidateFunc: validation.StringIsNotWhiteSpace,
 						},
-						initialSizeMBProp: {
-							Type:         schema.TypeInt,
-							Optional:     true,
-							ValidateFunc: validation.IntAtLeast(1),
-						},
 						maxSizeMBProp: {
 							Type:         schema.TypeInt,
 							Optional:     true,
@@ -130,8 +133,20 @@ func resourceDatabase() *schema.Resource {
 							ValidateFunc: validation.IntAtLeast(0),
 						},
 						sizeMBProp: {
-							Type:     schema.TypeInt,
-							Computed: true,
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.IntAtLeast(1),
+							// The file grows by itself and cannot be shrunk with ALTER DATABASE: only a size larger
+							// than the current one is applied
+							DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
+								oldSize, err := strconv.Atoi(oldValue)
+								if err != nil {
+									return false
+								}
+								newSize, err := strconv.Atoi(newValue)
+								return err == nil && newSize <= oldSize
+							},
 						},
 					},
 				},
@@ -189,7 +204,7 @@ func resourceDatabaseCreate(ctx context.Context, data *schema.ResourceData, meta
 		}
 		for _, rawFile := range rawFiles.AsValueSlice() {
 			file := model.DatabaseFile{Name: rawFile.GetAttr(nameProp).AsString(), Filename: rawFile.GetAttr(filenameProp).AsString()}
-			for attr, target := range map[string]**int{initialSizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
+			for attr, target := range map[string]**int{sizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
 				if value := rawFile.GetAttr(attr); !value.IsNull() {
 					number, _ := value.AsBigFloat().Int64()
 					size := int(number)
@@ -259,16 +274,14 @@ func resourceDatabaseRead(ctx context.Context, data *schema.ResourceData, meta i
 		if err = data.Set(compatibilityLevelProp, db.CompatibilityLevel); err != nil {
 			return diag.FromErr(err)
 		}
-		// The primary data file and the first log file. The initial size is only used to create the file and is kept
-		// from the configuration
+		// The primary data file and the first log file
 		for prop, file := range map[string]model.DatabaseFile{primaryFileProp: db.PrimaryFiles[0], logFileProp: db.LogFiles[0]} {
 			if err = data.Set(prop, []map[string]interface{}{{
-				nameProp:          file.Name,
-				filenameProp:      file.Filename,
-				initialSizeMBProp: data.Get(prop + ".0." + initialSizeMBProp),
-				maxSizeMBProp:     *file.MaxSizeMB,
-				fileGrowthMBProp:  *file.FileGrowthMB,
-				sizeMBProp:        *file.SizeMB,
+				nameProp:         file.Name,
+				filenameProp:     file.Filename,
+				sizeMBProp:       *file.SizeMB,
+				maxSizeMBProp:    *file.MaxSizeMB,
+				fileGrowthMBProp: *file.FileGrowthMB,
 			}}); err != nil {
 				return diag.FromErr(err)
 			}
@@ -324,8 +337,8 @@ func resourceDatabaseUpdate(ctx context.Context, data *schema.ResourceData, meta
 		}
 	}
 
-	// A changed name renames the logical file; the maximum size and the growth are changed in place. A changed
-	// initial size is only kept in state
+	// A changed name renames the logical file; the size, the maximum size and the growth are changed in place. The
+	// size only shows a difference when it is larger than the current size
 	for _, prop := range []string{primaryFileProp, logFileProp} {
 		if !data.HasChange(prop) {
 			continue
@@ -337,13 +350,13 @@ func resourceDatabaseUpdate(ctx context.Context, data *schema.ResourceData, meta
 			}
 		}
 		file := model.DatabaseFile{Name: newName.(string)}
-		for attr, target := range map[string]**int{maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
+		for attr, target := range map[string]**int{sizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
 			if data.HasChange(prop + ".0." + attr) {
 				value := data.Get(prop + ".0." + attr).(int)
 				*target = &value
 			}
 		}
-		if file.MaxSizeMB == nil && file.FileGrowthMB == nil {
+		if file.SizeMB == nil && file.MaxSizeMB == nil && file.FileGrowthMB == nil {
 			continue
 		}
 		if err = connector.ModifyDatabaseFile(ctx, databaseName, file); err != nil {

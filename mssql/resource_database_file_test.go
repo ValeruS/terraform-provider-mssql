@@ -36,7 +36,7 @@ func TestAccDatabaseFile_Local_Basic_Create(t *testing.T) {
 					resource.TestCheckResourceAttr("mssql_database_file.data", "size_mb", "8"),
 					resource.TestCheckResourceAttr("mssql_database_file.data", "max_size_mb", "-1"),
 					resource.TestCheckResourceAttr("mssql_database_file.data", "file_growth_mb", "64"),
-					resource.TestCheckResourceAttr("mssql_database_file.data", "empty_file_on_destroy", "false"),
+					resource.TestCheckResourceAttr("mssql_database_file.data", "empty_file_on_destroy", "true"),
 					resource.TestCheckResourceAttr("mssql_database_file.log", "type", "LOG"),
 				),
 			},
@@ -53,13 +53,12 @@ func TestAccDatabaseFile_Local_Basic_Create_Size(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccCheckDatabaseFile(t, "tf_acc_test_dbfile_size", map[string]map[string]string{
-					"data": {"name": "tf_acc_test_dbfile_size_data2", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_size_data2.ndf", "initial_size_mb": "20", "max_size_mb": "50", "file_growth_mb": "0"},
+					"data": {"name": "tf_acc_test_dbfile_size_data2", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_size_data2.ndf", "size_mb": "20", "max_size_mb": "50", "file_growth_mb": "0"},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseFileExists("mssql_database_file.data",
 						Check{"sizes", "==", "20/50/0"},
 					),
-					resource.TestCheckResourceAttr("mssql_database_file.data", "initial_size_mb", "20"),
 					resource.TestCheckResourceAttr("mssql_database_file.data", "size_mb", "20"),
 					resource.TestCheckResourceAttr("mssql_database_file.data", "max_size_mb", "50"),
 					resource.TestCheckResourceAttr("mssql_database_file.data", "file_growth_mb", "0"),
@@ -78,7 +77,7 @@ func TestAccDatabaseFile_Local_Basic_Update(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccCheckDatabaseFile(t, "tf_acc_test_dbfile_update", map[string]map[string]string{
-					"data": {"name": "tf_acc_test_dbfile_update_data2", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_update_data2.ndf", "initial_size_mb": "10", "max_size_mb": "100"},
+					"data": {"name": "tf_acc_test_dbfile_update_data2", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_update_data2.ndf", "size_mb": "10", "max_size_mb": "100"},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseFileExists("mssql_database_file.data",
@@ -87,26 +86,32 @@ func TestAccDatabaseFile_Local_Basic_Update(t *testing.T) {
 				),
 			},
 			{
-				// The logical name is renamed in place and the initial size is only kept in state
+				// The logical name is renamed in place and a larger size grows the file
 				Config: testAccCheckDatabaseFile(t, "tf_acc_test_dbfile_update", map[string]map[string]string{
-					"data": {"name": "tf_acc_test_dbfile_update_data3", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_update_data2.ndf", "initial_size_mb": "20", "max_size_mb": "-1", "file_growth_mb": "16"},
+					"data": {"name": "tf_acc_test_dbfile_update_data3", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_update_data2.ndf", "size_mb": "20", "max_size_mb": "-1", "file_growth_mb": "16"},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseFileExists("mssql_database_file.data",
 						Check{"filename", "==", "/var/opt/mssql/data/tf_acc_test_dbfile_update_data2.ndf"},
-						Check{"sizes", "==", "10/-1/16"},
+						Check{"sizes", "==", "20/-1/16"},
 					),
 					resource.TestCheckResourceAttr("mssql_database_file.data", "name", "tf_acc_test_dbfile_update_data3"),
-					resource.TestCheckResourceAttr("mssql_database_file.data", "initial_size_mb", "20"),
-					resource.TestCheckResourceAttr("mssql_database_file.data", "size_mb", "10"),
+					resource.TestCheckResourceAttr("mssql_database_file.data", "size_mb", "20"),
 				),
+			},
+			{
+				// A size smaller than the current size shows no difference and the file is not shrunk
+				Config: testAccCheckDatabaseFile(t, "tf_acc_test_dbfile_update", map[string]map[string]string{
+					"data": {"name": "tf_acc_test_dbfile_update_data3", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_update_data2.ndf", "size_mb": "15", "max_size_mb": "-1", "file_growth_mb": "16"},
+				}),
+				PlanOnly: true,
 			},
 		},
 	})
 }
 
 func TestAccDatabaseFile_Local_EmptyFileOnDestroy(t *testing.T) {
-	file := map[string]string{"name": "tf_acc_test_dbfile_empty_data2", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_empty_data2.ndf", "initial_size_mb": "20"}
+	file := map[string]string{"name": "tf_acc_test_dbfile_empty_data2", "filename": "/var/opt/mssql/data/tf_acc_test_dbfile_empty_data2.ndf", "size_mb": "20", "empty_file_on_destroy": "false"}
 	resource.Test(t, resource.TestCase{
 		PreCheck:          func() { testAccPreCheck(t) },
 		IsUnitTest:        runLocalAccTests,
@@ -137,7 +142,7 @@ func TestAccDatabaseFile_Local_EmptyFileOnDestroy(t *testing.T) {
 			},
 			{
 				Config: testAccCheckDatabaseFile(t, "tf_acc_test_dbfile_empty", map[string]map[string]string{
-					"data": {"name": file["name"], "filename": file["filename"], "initial_size_mb": file["initial_size_mb"], "empty_file_on_destroy": "true"},
+					"data": {"name": file["name"], "filename": file["filename"], "size_mb": file["size_mb"], "empty_file_on_destroy": "true"},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("mssql_database_file.data", "empty_file_on_destroy", "true"),
@@ -185,7 +190,7 @@ func testAccCheckDatabaseFile(t *testing.T, databaseName string, files map[strin
 				name     = "{{ $file.name }}"
 				filename = "{{ $file.filename }}"
 				{{ with $file.type }}type = "{{ . }}"{{ end }}
-				{{ with $file.initial_size_mb }}initial_size_mb = {{ . }}{{ end }}
+				{{ with $file.size_mb }}size_mb = {{ . }}{{ end }}
 				{{ with $file.max_size_mb }}max_size_mb = {{ . }}{{ end }}
 				{{ with $file.file_growth_mb }}file_growth_mb = {{ . }}{{ end }}
 				{{ with $file.empty_file_on_destroy }}empty_file_on_destroy = {{ . }}{{ end }}

@@ -301,11 +301,11 @@ func TestAccDatabase_Local_Files_Update_Filename_ERROR(t *testing.T) {
 }
 
 func TestAccDatabase_Local_Files_Size(t *testing.T) {
-	data := func(initialSize, maxSize, fileGrowth string) map[string]interface{} {
+	data := func(size, maxSize, fileGrowth string) map[string]interface{} {
 		return map[string]interface{}{
 			"database_name": "tf_acc_test_db_files_size",
-			"primary_files": []map[string]string{{"name": "tf_acc_test_db_files_size_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_data.mdf", "initial_size_mb": initialSize, "max_size_mb": maxSize, "file_growth_mb": fileGrowth}},
-			"log_files":     []map[string]string{{"name": "tf_acc_test_db_files_size_log", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_log.ldf", "initial_size_mb": "5", "file_growth_mb": "0"}},
+			"primary_files": []map[string]string{{"name": "tf_acc_test_db_files_size_data", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_data.mdf", "size_mb": size, "max_size_mb": maxSize, "file_growth_mb": fileGrowth}},
+			"log_files":     []map[string]string{{"name": "tf_acc_test_db_files_size_log", "filename": "/var/opt/mssql/data/tf_acc_test_db_files_size_log.ldf", "size_mb": "5", "file_growth_mb": "0"}},
 		}
 	}
 	resource.Test(t, resource.TestCase{
@@ -321,7 +321,6 @@ func TestAccDatabase_Local_Files_Size(t *testing.T) {
 						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=10/100/5"}},
 						Check{"log_file_sizes", "==", []string{"tf_acc_test_db_files_size_log=5/-1/0"}},
 					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.initial_size_mb", "10"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "10"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.max_size_mb", "100"),
 					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.file_growth_mb", "5"),
@@ -329,22 +328,23 @@ func TestAccDatabase_Local_Files_Size(t *testing.T) {
 				),
 			},
 			{
-				// The initial size is only kept in state; a growth that is no longer in the configuration is not changed
+				// A larger size grows the file; a growth that is no longer in the configuration is not changed
 				Config: testAccCheckDatabase(t, "local_files_size", "login", data("20", "200", "")),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseExists("mssql_database.local_files_size",
-						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=10/200/5"}},
+						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=20/200/5"}},
 					),
-					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.initial_size_mb", "20"),
-					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "10"),
+					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "20"),
 				),
 			},
 			{
-				Config: testAccCheckDatabase(t, "local_files_size", "login", data("20", "-1", "0")),
+				// A size smaller than the current size shows no difference and the file is not shrunk
+				Config: testAccCheckDatabase(t, "local_files_size", "login", data("15", "-1", "0")),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckDatabaseExists("mssql_database.local_files_size",
-						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=10/-1/0"}},
+						Check{"primary_file_sizes", "==", []string{"tf_acc_test_db_files_size_data=20/-1/0"}},
 					),
+					resource.TestCheckResourceAttr("mssql_database.local_files_size", "primary_file.0.size_mb", "20"),
 				),
 			},
 		},
@@ -363,7 +363,7 @@ func testAccCheckDatabase(t *testing.T, name string, login string, data map[stri
 				primary_file {
 					name     = "{{ .name }}"
 					filename = "{{ .filename }}"
-					{{ with .initial_size_mb }}initial_size_mb = {{ . }}{{ end }}
+					{{ with .size_mb }}size_mb = {{ . }}{{ end }}
 					{{ with .max_size_mb }}max_size_mb = {{ . }}{{ end }}
 					{{ with .file_growth_mb }}file_growth_mb = {{ . }}{{ end }}
 				}
@@ -372,7 +372,7 @@ func testAccCheckDatabase(t *testing.T, name string, login string, data map[stri
 				log_file {
 					name     = "{{ .name }}"
 					filename = "{{ .filename }}"
-					{{ with .initial_size_mb }}initial_size_mb = {{ . }}{{ end }}
+					{{ with .size_mb }}size_mb = {{ . }}{{ end }}
 					{{ with .max_size_mb }}max_size_mb = {{ . }}{{ end }}
 					{{ with .file_growth_mb }}file_growth_mb = {{ . }}{{ end }}
 				}

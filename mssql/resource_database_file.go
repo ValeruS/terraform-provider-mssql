@@ -2,6 +2,7 @@ package mssql
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
@@ -53,10 +54,21 @@ func resourceDatabaseFile() *schema.Resource {
 				Default:      "DATA",
 				ValidateFunc: validation.StringInSlice([]string{"DATA", "LOG"}, false),
 			},
-			initialSizeMBProp: {
+			sizeMBProp: {
 				Type:         schema.TypeInt,
 				Optional:     true,
+				Computed:     true,
 				ValidateFunc: validation.IntAtLeast(1),
+				// The file grows by itself and cannot be shrunk with ALTER DATABASE: only a size larger
+				// than the current one is applied
+				DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
+					oldSize, err := strconv.Atoi(oldValue)
+					if err != nil {
+						return false
+					}
+					newSize, err := strconv.Atoi(newValue)
+					return err == nil && newSize <= oldSize
+				},
 			},
 			maxSizeMBProp: {
 				Type:         schema.TypeInt,
@@ -70,14 +82,10 @@ func resourceDatabaseFile() *schema.Resource {
 				Computed:     true,
 				ValidateFunc: validation.IntAtLeast(0),
 			},
-			sizeMBProp: {
-				Type:     schema.TypeInt,
-				Computed: true,
-			},
 			emptyFileOnDestroyProp: {
 				Type:     schema.TypeBool,
 				Optional: true,
-				Default:  false,
+				Default:  true,
 			},
 		},
 		Timeouts: &schema.ResourceTimeout{
@@ -110,7 +118,7 @@ func resourceDatabaseFileCreate(ctx context.Context, data *schema.ResourceData, 
 	// A size that is not in the configuration uses the server default. The configuration is read directly, because a
 	// file growth of 0 cannot be told apart from a file growth that is not set
 	config := data.GetRawConfig()
-	for attr, target := range map[string]**int{initialSizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
+	for attr, target := range map[string]**int{sizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
 		if value := config.GetAttr(attr); !value.IsNull() {
 			size := data.Get(attr).(int)
 			*target = &size
@@ -213,15 +221,16 @@ func resourceDatabaseFileUpdate(ctx context.Context, data *schema.ResourceData, 
 		data.SetId(getDatabaseFileID(data))
 	}
 
-	// The maximum size and the growth are changed in place; a changed initial size is only kept in state
+	// The size, the maximum size and the growth are changed in place. The size only shows a difference when it is
+	// larger than the current size
 	file := model.DatabaseFile{Name: data.Get(nameProp).(string)}
-	for attr, target := range map[string]**int{maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
+	for attr, target := range map[string]**int{sizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
 		if data.HasChange(attr) {
 			value := data.Get(attr).(int)
 			*target = &value
 		}
 	}
-	if file.MaxSizeMB != nil || file.FileGrowthMB != nil {
+	if file.SizeMB != nil || file.MaxSizeMB != nil || file.FileGrowthMB != nil {
 		if err = connector.ModifyDatabaseFile(ctx, database, file); err != nil {
 			return append(resourceDatabaseFileRead(ctx, data, meta), diag.FromErr(errors.Wrapf(err, "unable to modify file [%s] of database [%s]", file.Name, database))...)
 		}
@@ -278,7 +287,7 @@ func resourceDatabaseFileImport(ctx context.Context, data *schema.ResourceData, 
 	if err = data.Set(nameProp, parts[3]); err != nil {
 		return nil, err
 	}
-	if err = data.Set(emptyFileOnDestroyProp, false); err != nil {
+	if err = data.Set(emptyFileOnDestroyProp, true); err != nil {
 		return nil, err
 	}
 

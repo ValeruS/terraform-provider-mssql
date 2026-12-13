@@ -4,7 +4,7 @@ The `mssql_database_file` resource manages a secondary data file of the `PRIMARY
 
 Each file is a separate resource, so files can be added and removed with `for_each` without touching the other files.
 
-~> **Note:** SQL Server removes only an empty file. A data file that holds data is emptied first, moving its data to the other files of the filegroup, only when `empty_file_on_destroy` is `true`. A log file that holds active log records cannot be removed until they are no longer active, for example after a log backup.
+~> **Note:** SQL Server removes only an empty file. By default the file is emptied first, moving its data to the other files of the filegroup; a data file can hold pages of the system tables even when no data was written to it. A log file that holds active log records cannot be removed until they are no longer active, for example after a log backup.
 
 -> **Note:** This resource is not supported on Azure SQL Database and Azure SQL Managed Instance, where the files are managed by Azure. On AWS RDS use a path under `rdsdbdata\data`, e.g. `H:\rdsdbdata\data\example_data.mdf`. The directory must exist and the SQL Server service account must be able to write to it.
 
@@ -37,13 +37,12 @@ resource "mssql_database_file" "data" {
     }
   }
 
-  database              = mssql_database.example.database_name
-  name                  = each.key
-  filename              = each.value
-  initial_size_mb       = 100
-  max_size_mb           = 1024
-  file_growth_mb        = 64
-  empty_file_on_destroy = true
+  database       = mssql_database.example.database_name
+  name           = each.key
+  filename       = each.value
+  size_mb        = 100
+  max_size_mb    = 1024
+  file_growth_mb = 64
 }
 
 resource "mssql_database_file" "log" {
@@ -71,10 +70,10 @@ The following arguments are supported:
 * `name` - (Required) The logical name of the file. Changing this resource property renames the file in place.
 * `filename` - (Required) The path and file name used by the operating system. Changing this forces a new resource to be created: the file is removed and a new file is added.
 * `type` - (Optional) The type of the file: `DATA` for a data file of the `PRIMARY` filegroup, or `LOG` for a log file. Defaults to `DATA`. Changing this forces a new resource to be created.
-* `initial_size_mb` - (Optional) The size of the file in MB when the file is added. If not specified, the server default is used. It is not read back from the server: changing it later only changes the state, and the current size is exported as `size_mb`.
+* `size_mb` - (Optional) The size of the file in MB. If not specified, the server default is used. The file grows by itself and cannot be shrunk with `ALTER DATABASE`, so only a size larger than the current size is applied: a smaller or equal value shows no difference in the plan.
 * `max_size_mb` - (Optional) The maximum size the file can grow to, in MB, or `-1` for `UNLIMITED`. If not specified, the value of the server is kept. It cannot be smaller than the current size of the file. A log file reports `UNLIMITED` as 2 TB, which is read as `-1`.
 * `file_growth_mb` - (Optional) The growth of the file in MB, or `0` to turn off automatic growth. If not specified, the value of the server is kept. A file that grows by a percentage, set outside of Terraform, reads `-1`; setting a value changes it to a growth in MB.
-* `empty_file_on_destroy` - (Optional) Move the data of the file to the other files of the filegroup with `DBCC SHRINKFILE (..., EMPTYFILE)` before the file is removed. Defaults to `false`: a file that is not empty cannot be removed. Moving the data can take a long time for a large file.
+* `empty_file_on_destroy` - (Optional) Move the data of the file to the other files of the filegroup with `DBCC SHRINKFILE (..., EMPTYFILE)` before the file is removed. Moving the data can take a long time for a large file. Defaults to `true`. With `false`, a file that is not empty cannot be removed.
 
 The `server` block supports the following arguments:
 
@@ -112,7 +111,6 @@ The `azuread_managed_identity_auth` block supports the following arguments:
 The following attributes are exported:
 
 * `id` - The ID of the file, in the form `sqlserver://<host>:<port>/<database>/file/<name>`.
-* `size_mb` - The current size of the file in MB.
 
 ## Import
 
@@ -132,5 +130,3 @@ After that you can import a file using the server URL, database name and logical
 ```shell
 terraform import mssql_database_file.example 'sqlserver://localhost:1433/example-db/file/example_data2?auth=login'
 ```
-
-`initial_size_mb` is not read back from the server and stays empty after the import.

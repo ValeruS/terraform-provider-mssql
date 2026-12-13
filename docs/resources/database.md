@@ -54,19 +54,19 @@ resource "mssql_database" "example" {
   database_name = "example-db"
 
   primary_file {
-    name            = "example_data"
-    filename        = "/var/opt/mssql/data/example_data.mdf"
-    initial_size_mb = 100
-    max_size_mb     = 1024
-    file_growth_mb  = 64
+    name           = "example_data"
+    filename       = "/var/opt/mssql/data/example_data.mdf"
+    size_mb        = 100
+    max_size_mb    = 1024
+    file_growth_mb = 64
   }
 
   log_file {
-    name            = "example_log"
-    filename        = "/var/opt/mssql/data/example_log.ldf"
-    initial_size_mb = 50
-    max_size_mb     = -1
-    file_growth_mb  = 64
+    name           = "example_log"
+    filename       = "/var/opt/mssql/data/example_log.ldf"
+    size_mb        = 50
+    max_size_mb    = -1
+    file_growth_mb = 64
   }
 }
 ```
@@ -89,7 +89,7 @@ The `primary_file` and `log_file` blocks support the following arguments:
 
 * `name` - (Required) The logical name of the file. Changing this resource property renames the file in place.
 * `filename` - (Required) The path and file name used by the operating system. It cannot be changed after the database is created, because moving a file requires taking the database offline.
-* `initial_size_mb` - (Optional) The size of the file in MB when the database is created. If not specified, the size of the corresponding file of the `model` database is used. It is not read back from the server: changing it later only changes the state, and the current size is exported as `size_mb`.
+* `size_mb` - (Optional) The size of the file in MB. If not specified, the size of the corresponding file of the `model` database is used. The file grows by itself and cannot be shrunk with `ALTER DATABASE`, so only a size larger than the current size is applied: a smaller or equal value shows no difference in the plan.
 * `max_size_mb` - (Optional) The maximum size the file can grow to, in MB, or `-1` for `UNLIMITED`. If not specified, the value of the server is kept. It cannot be smaller than the current size of the file. A log file reports `UNLIMITED` as 2 TB, which is read as `-1`.
 * `file_growth_mb` - (Optional) The growth of the file in MB, or `0` to turn off automatic growth. If not specified, the value of the server is kept. A file that grows by a percentage, set outside of Terraform, reads `-1`; setting a value changes it to a growth in MB.
 
@@ -131,8 +131,8 @@ The following attributes are exported:
 * `database_id` - The internal numeric ID of the database.
 * `collation` - The collation of the database. Populated from the server when not explicitly set.
 * `compatibility_level` - Compatibility level.
-* `primary_file` - The primary data file, populated from the server when not explicitly set. Besides the arguments, it exports `size_mb`, the current size of the file in MB.
-* `log_file` - The first transaction log file, populated from the server when not explicitly set. Besides the arguments, it exports `size_mb`, the current size of the file in MB.
+* `primary_file` - The primary data file, populated from the server when not explicitly set.
+* `log_file` - The first transaction log file, populated from the server when not explicitly set.
 
 ## Import
 
