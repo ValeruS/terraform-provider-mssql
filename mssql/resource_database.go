@@ -2,7 +2,9 @@ package mssql
 
 import (
 	"context"
+	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
@@ -52,6 +54,120 @@ func resourceDatabase() *schema.Resource {
 				Type:     schema.TypeInt,
 				Computed: true,
 			},
+			primaryFileProp: {
+				Type:     schema.TypeList,
+				MaxItems: 1,
+				Optional: true,
+				Computed: true,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						nameProp: {
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotWhiteSpace,
+						},
+						filenameProp: {
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotWhiteSpace,
+						},
+						maxSizeMBProp: {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.Any(validation.IntInSlice([]int{-1}), validation.IntAtLeast(1)),
+						},
+						fileGrowthMBProp: {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.IntAtLeast(0),
+						},
+						sizeMBProp: {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.IntAtLeast(1),
+							// The file grows by itself and cannot be shrunk with ALTER DATABASE: only a size larger
+							// than the current one is applied
+							DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
+								oldSize, err := strconv.Atoi(oldValue)
+								if err != nil {
+									return false
+								}
+								newSize, err := strconv.Atoi(newValue)
+								return err == nil && newSize <= oldSize
+							},
+						},
+					},
+				},
+			},
+			logFileProp: {
+				Type:         schema.TypeList,
+				MaxItems:     1,
+				Optional:     true,
+				Computed:     true,
+				RequiredWith: []string{primaryFileProp},
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						nameProp: {
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotWhiteSpace,
+						},
+						filenameProp: {
+							Type:         schema.TypeString,
+							Required:     true,
+							ValidateFunc: validation.StringIsNotWhiteSpace,
+						},
+						maxSizeMBProp: {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.Any(validation.IntInSlice([]int{-1}), validation.IntAtLeast(1)),
+						},
+						fileGrowthMBProp: {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.IntAtLeast(0),
+						},
+						sizeMBProp: {
+							Type:         schema.TypeInt,
+							Optional:     true,
+							Computed:     true,
+							ValidateFunc: validation.IntAtLeast(1),
+							// The file grows by itself and cannot be shrunk with ALTER DATABASE: only a size larger
+							// than the current one is applied
+							DiffSuppressFunc: func(k, oldValue, newValue string, d *schema.ResourceData) bool {
+								oldSize, err := strconv.Atoi(oldValue)
+								if err != nil {
+									return false
+								}
+								newSize, err := strconv.Atoi(newValue)
+								return err == nil && newSize <= oldSize
+							},
+						},
+					},
+				},
+			},
+		},
+		CustomizeDiff: func(ctx context.Context, data *schema.ResourceDiff, m interface{}) error {
+			// A physical file cannot be changed without taking the database offline and moving the file
+			if data.Id() == "" {
+				return nil
+			}
+			for _, prop := range []string{primaryFileProp, logFileProp} {
+				key := prop + ".0." + filenameProp
+				if !data.NewValueKnown(key) {
+					continue
+				}
+				oldFilename, newFilename := data.GetChange(key)
+				if oldFilename.(string) != "" && oldFilename.(string) != newFilename.(string) {
+					return fmt.Errorf("the filename of %q cannot be changed on an existing database (from %q to %q)", prop, oldFilename, newFilename)
+				}
+			}
+			return nil
 		},
 		Timeouts: &schema.ResourceTimeout{
 			Create: defaultTimeout,
@@ -63,10 +179,11 @@ func resourceDatabase() *schema.Resource {
 }
 
 type DatabaseConnector interface {
-	GetMSSQLVersion(ctx context.Context) (string, error)
-	CreateDatabase(ctx context.Context, databaseName string, collation string) error
+	CreateDatabase(ctx context.Context, databaseName string, collation string, primaryFiles []model.DatabaseFile, logFiles []model.DatabaseFile) error
 	GetDatabase(ctx context.Context, databaseName string) (*model.Database, error)
 	UpdateDatabase(ctx context.Context, databaseName string, newDatabaseName string, collation string) error
+	RenameLogicalDatabaseFile(ctx context.Context, databaseName string, fileName string, newFileName string) error
+	ModifyDatabaseFile(ctx context.Context, databaseName string, file model.DatabaseFile) error
 	DeleteDatabase(ctx context.Context, databaseName string) error
 	DatabaseExists(ctx context.Context, databaseName string) (bool, error)
 }
@@ -77,23 +194,33 @@ func resourceDatabaseCreate(ctx context.Context, data *schema.ResourceData, meta
 
 	databaseName := data.Get(databaseNameProp).(string)
 	collationName := data.Get(collationProp).(string)
+	// A size that is not in the configuration uses the server default. The configuration is read directly, because a
+	// file growth of 0 cannot be told apart from a file growth that is not set
+	files := map[string][]model.DatabaseFile{primaryFileProp: make([]model.DatabaseFile, 0), logFileProp: make([]model.DatabaseFile, 0)}
+	for prop := range files {
+		rawFiles := data.GetRawConfig().GetAttr(prop)
+		if rawFiles.IsNull() {
+			continue
+		}
+		for _, rawFile := range rawFiles.AsValueSlice() {
+			file := model.DatabaseFile{Name: rawFile.GetAttr(nameProp).AsString(), Filename: rawFile.GetAttr(filenameProp).AsString()}
+			for attr, target := range map[string]**int{sizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
+				if value := rawFile.GetAttr(attr); !value.IsNull() {
+					number, _ := value.AsBigFloat().Int64()
+					size := int(number)
+					*target = &size
+				}
+			}
+			files[prop] = append(files[prop], file)
+		}
+	}
 
 	connector, err := getDatabaseConnector(meta, data)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	version, err := connector.GetMSSQLVersion(ctx)
-	if err != nil {
-		return diag.FromErr(errors.Wrap(err, "unable to get SQL Server version"))
-	}
-	if strings.Contains(version, "Microsoft SQL Azure") {
-		return diag.Errorf("mssql_database is not supported on Azure SQL Database. " +
-			"Use the azurerm_mssql_database resource from the AzureRM provider to manage Azure SQL Database databases. " +
-			"This resource supports AWS RDS SQL Server, Azure SQL Managed Instance, and on-premises SQL Server.")
-	}
-
-	if err = connector.CreateDatabase(ctx, databaseName, collationName); err != nil {
+	if err = connector.CreateDatabase(ctx, databaseName, collationName, files[primaryFileProp], files[logFileProp]); err != nil {
 		return diag.FromErr(errors.Wrapf(err, "unable to create database [%s]", databaseName))
 	}
 
@@ -147,6 +274,18 @@ func resourceDatabaseRead(ctx context.Context, data *schema.ResourceData, meta i
 		if err = data.Set(compatibilityLevelProp, db.CompatibilityLevel); err != nil {
 			return diag.FromErr(err)
 		}
+		// The primary data file and the first log file
+		for prop, file := range map[string]model.DatabaseFile{primaryFileProp: db.PrimaryFiles[0], logFileProp: db.LogFiles[0]} {
+			if err = data.Set(prop, []map[string]interface{}{{
+				nameProp:         file.Name,
+				filenameProp:     file.Filename,
+				sizeMBProp:       *file.SizeMB,
+				maxSizeMBProp:    *file.MaxSizeMB,
+				fileGrowthMBProp: *file.FileGrowthMB,
+			}}); err != nil {
+				return diag.FromErr(err)
+			}
+		}
 	}
 
 	logger.Info().Msgf("read database [%s]", databaseName)
@@ -195,6 +334,33 @@ func resourceDatabaseUpdate(ctx context.Context, data *schema.ResourceData, meta
 				logger.Error().Err(setErr).Msg("Failed to revert collation state after update error")
 			}
 			return diag.FromErr(errors.Wrapf(err, "unable to update database [%s] collation", databaseName))
+		}
+	}
+
+	// A changed name renames the logical file; the size, the maximum size and the growth are changed in place. The
+	// size only shows a difference when it is larger than the current size
+	for _, prop := range []string{primaryFileProp, logFileProp} {
+		if !data.HasChange(prop) {
+			continue
+		}
+		oldName, newName := data.GetChange(prop + ".0." + nameProp)
+		if oldName.(string) != newName.(string) {
+			if err = connector.RenameLogicalDatabaseFile(ctx, databaseName, oldName.(string), newName.(string)); err != nil {
+				return append(resourceDatabaseRead(ctx, data, meta), diag.FromErr(errors.Wrapf(err, "unable to rename file [%s] of database [%s]", oldName, databaseName))...)
+			}
+		}
+		file := model.DatabaseFile{Name: newName.(string)}
+		for attr, target := range map[string]**int{sizeMBProp: &file.SizeMB, maxSizeMBProp: &file.MaxSizeMB, fileGrowthMBProp: &file.FileGrowthMB} {
+			if data.HasChange(prop + ".0." + attr) {
+				value := data.Get(prop + ".0." + attr).(int)
+				*target = &value
+			}
+		}
+		if file.SizeMB == nil && file.MaxSizeMB == nil && file.FileGrowthMB == nil {
+			continue
+		}
+		if err = connector.ModifyDatabaseFile(ctx, databaseName, file); err != nil {
+			return append(resourceDatabaseRead(ctx, data, meta), diag.FromErr(errors.Wrapf(err, "unable to modify file [%s] of database [%s]", file.Name, databaseName))...)
 		}
 	}
 
@@ -274,6 +440,17 @@ func resourceDatabaseImport(ctx context.Context, data *schema.ResourceData, meta
 	}
 	if err = data.Set(compatibilityLevelProp, db.CompatibilityLevel); err != nil {
 		return nil, err
+	}
+	for prop, file := range map[string]model.DatabaseFile{primaryFileProp: db.PrimaryFiles[0], logFileProp: db.LogFiles[0]} {
+		if err = data.Set(prop, []map[string]interface{}{{
+			nameProp:         file.Name,
+			filenameProp:     file.Filename,
+			maxSizeMBProp:    *file.MaxSizeMB,
+			fileGrowthMBProp: *file.FileGrowthMB,
+			sizeMBProp:       *file.SizeMB,
+		}}); err != nil {
+			return nil, err
+		}
 	}
 
 	return []*schema.ResourceData{data}, nil

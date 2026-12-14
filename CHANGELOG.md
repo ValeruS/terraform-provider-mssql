@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0]
+
+### Added
+
+- `mssql_database` `primary_file` and `log_file`: at most one block each, with `name`, `filename`, `size_mb`,
+  `max_size_mb` (`-1` for `UNLIMITED`) and `file_growth_mb` (`0` for no growth, read as `-1` when the growth is in
+  percent). They set the primary data file and the log file at create. `name`, `size_mb`, `max_size_mb` and
+  `file_growth_mb` are changed in place; changing `filename` on an existing database is an error. The file grows by
+  itself, so a `size_mb` smaller than or equal to the current size shows no difference in the plan. Not supported on
+  Azure SQL Database and Azure SQL Managed Instance
+- `mssql_database_file` resource: add more data files to the `PRIMARY` filegroup and more log files of a database,
+  with `type` (`DATA` or `LOG`), `size_mb`, `max_size_mb` and `file_growth_mb`. `name` is renamed in place. On destroy
+  the file is emptied with `DBCC SHRINKFILE ... EMPTYFILE` before it is removed; set `empty_file_on_destroy` to
+  `false` to skip it. Import with `.../<database>/file/<name>`
+- `mssql_database` data source returns `primary_file` and `log_file` with all the data files of the `PRIMARY`
+  filegroup and all the log files
+
 ## [0.15.0]
 
 ### Added
@@ -464,7 +481,8 @@ Initial release.
 ### Fixed
 - Fixed issue where resource property updates (including password, secrets, default_language, default_database) were not properly triggering resource recreation when the SQL Server-side update operation failed
 
-[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/ValeruS/terraform-provider-mssql/compare/v0.12.0...v0.13.0

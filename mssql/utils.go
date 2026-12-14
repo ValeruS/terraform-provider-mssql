@@ -92,6 +92,14 @@ func getDatabaseOptionsID(data *schema.ResourceData) string {
 	return fmt.Sprintf("sqlserver://%s:%s/%s/options", host, port, database)
 }
 
+func getDatabaseFileID(data *schema.ResourceData) string {
+	host := data.Get(serverProp + ".0.host").(string)
+	port := data.Get(serverProp + ".0.port").(string)
+	database := data.Get(databaseProp).(string)
+	name := data.Get(nameProp).(string)
+	return fmt.Sprintf("sqlserver://%s:%s/%s/file/%s", host, port, database, name)
+}
+
 func getExternalDatasourceID(data *schema.ResourceData) string {
 	host := data.Get(serverProp + ".0.host").(string)
 	port := data.Get(serverProp + ".0.port").(string)
