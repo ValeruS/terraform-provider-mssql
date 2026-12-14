@@ -32,16 +32,12 @@ func (c *Connector) GetServerRole(ctx context.Context, roleName string) (*model.
 }
 
 func (c *Connector) CreateServerRole(ctx context.Context, roleName string, ownerName string) error {
-	cmd := `DECLARE @sql nvarchar(max);
-			IF @ownerName = ''
+	cmd := `DECLARE @sql nvarchar(max) = 'CREATE SERVER ROLE ' + QuoteName(@roleName)
+			IF @ownerName != ''
 				BEGIN
-					SET @sql = 'CREATE SERVER ROLE ' + QuoteName(@roleName)
+					SET @sql = @sql + ' AUTHORIZATION ' + QuoteName(@ownerName)
 				END
-			ELSE
-				BEGIN
-					SET @sql = 'CREATE SERVER ROLE ' + QuoteName(@roleName) + ' AUTHORIZATION ' + QuoteName(@ownerName)
-				END
-			EXEC (@sql);`
+			EXEC (@sql)`
 
 	return c.
 		ExecContext(ctx, cmd,

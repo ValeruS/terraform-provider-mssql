@@ -10,7 +10,7 @@ import (
 func (c *Connector) GetDatabaseSchema(ctx context.Context, database, schemaName string) (*model.DatabaseSchema, error) {
 	cmd := `SELECT dp1.schema_id, dp1.name, dp1.principal_id,
 				CASE
-					WHEN @@VERSION LIKE 'Microsoft SQL Azure%'
+					WHEN SERVERPROPERTY('EngineEdition') = 5
 						AND @database = 'master'
 						AND (@ownerName = 'dbo' OR @ownerName = '') THEN ''
 					ELSE dp2.name
@@ -64,7 +64,7 @@ func (c *Connector) DeleteDatabaseSchema(ctx context.Context, database, schemaNa
 	cmd := `DECLARE @stmt nvarchar(max)
 			DECLARE @sql NVARCHAR(max)
 			DECLARE @user_name NVARCHAR(max) = (SELECT USER_NAME())
-			IF @@VERSION LIKE 'Microsoft SQL Azure%' AND @database = 'master'
+			IF SERVERPROPERTY('EngineEdition') = 5 AND @database = 'master'
 				BEGIN
 					SET @stmt = 'IF EXISTS (SELECT 1 FROM [sys].[schemas] WHERE [name] = ' + QuoteName(@schemaName, '''') + ') ' +
 								'DROP SCHEMA ' + QuoteName(@schemaName)
