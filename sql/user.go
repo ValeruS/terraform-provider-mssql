@@ -9,23 +9,32 @@ import (
 )
 
 func (c *Connector) GetUser(ctx context.Context, database, username string) (*model.User, error) {
-	cmd := `SELECT p.principal_id, p.name, p.type, p.authentication_type_desc, COALESCE(p.default_schema_name, ''), COALESCE(p.default_language_name, ''), p.sid, CONVERT(VARCHAR(85), p.sid, 1),
+	// The login is matched by SID, as SQL Server maps users to logins: a SQL or Windows user has the SID of its login;
+	// a user created from an Entra login on Azure SQL Database has the login's 16-byte SID followed by 0xAADE
+	cmd := `SELECT p.principal_id, p.name, p.type, p.authentication_type_desc, COALESCE(p.default_schema_name, ''), COALESCE(p.default_language_name, ''), CONVERT(VARCHAR(85), p.sid, 1), COALESCE(l.name, ''),
+				CASE WHEN DATALENGTH(p.sid) = 18 AND SUBSTRING(p.sid, 17, 2) = 0xAADE THEN SUBSTRING(p.sid, 1, 16) ELSE p.sid END,
+				CAST(SERVERPROPERTY('EngineEdition') AS int),
 				COALESCE((SELECT STRING_AGG(r.name, ',') FROM [sys].[database_role_members] AS drm
 					JOIN [sys].[database_principals] AS r
 						ON r.principal_id = drm.role_principal_id
 					WHERE drm.member_principal_id = p.principal_id), '')
 			FROM [sys].[database_principals] AS p
+				LEFT JOIN [sys].[server_principals] AS l
+					ON l.type <> 'R'
+					AND p.authentication_type_desc IN ('INSTANCE', 'WINDOWS', 'EXTERNAL')
+					AND l.sid = CASE WHEN DATALENGTH(p.sid) = 18 AND SUBSTRING(p.sid, 17, 2) = 0xAADE THEN SUBSTRING(p.sid, 1, 16) ELSE p.sid END
 			WHERE p.name = @username`
 	var (
-		user  model.User
-		sid   []byte
-		roles string
+		user          model.User
+		loginSid      []byte
+		engineEdition int
+		roles         string
 	)
 	err := c.
 		setDatabase(&database).
 		QueryRowContext(ctx, cmd,
 			func(r *sql.Row) error {
-				return r.Scan(&user.PrincipalID, &user.Username, &user.TypeStr, &user.AuthType, &user.DefaultSchema, &user.DefaultLanguage, &sid, &user.SIDStr, &roles)
+				return r.Scan(&user.PrincipalID, &user.Username, &user.TypeStr, &user.AuthType, &user.DefaultSchema, &user.DefaultLanguage, &user.SIDStr, &user.LoginName, &loginSid, &engineEdition, &roles)
 			},
 			sql.Named("username", username),
 		)
@@ -35,28 +44,19 @@ func (c *Connector) GetUser(ctx context.Context, database, username string) (*mo
 		}
 		return nil, err
 	}
-	if user.AuthType == "INSTANCE" {
-		cmd = "SELECT name FROM [sys].[sql_logins] WHERE sid = @sid"
+	// Azure SQL Database keeps the logins in master only, out of sight of a user database,
+	// and lists its SQL logins in sys.sql_logins only, not in sys.server_principals
+	needsLogin := user.AuthType == "INSTANCE" || (user.AuthType == "EXTERNAL" && strings.HasSuffix(user.SIDStr, "AADE"))
+	if user.LoginName == "" && needsLogin && engineEdition == 5 {
+		cmd = `SELECT name FROM [sys].[server_principals] WHERE type <> 'R' AND sid = @sid
+			UNION
+			SELECT name FROM [sys].[sql_logins] WHERE sid = @sid`
 		c.Database = "master"
 		err = c.QueryRowContext(ctx, cmd,
 			func(r *sql.Row) error {
 				return r.Scan(&user.LoginName)
 			},
-			sql.Named("sid", sid),
-		)
-		// No login with this SID: the user is orphaned, its login was dropped
-		if err != nil && err != sql.ErrNoRows {
-			return nil, err
-		}
-	}
-	if user.AuthType == "EXTERNAL" && strings.HasSuffix(user.SIDStr, "AADE") {
-		cmd = "SELECT name FROM [sys].[server_principals] WHERE type NOT IN ('G', 'R') AND CONVERT(varchar(64), sid, 1) = LEFT(CONVERT(varchar(64), @sid, 1), 34)"
-		c.Database = "master"
-		err = c.QueryRowContext(ctx, cmd,
-			func(r *sql.Row) error {
-				return r.Scan(&user.LoginName)
-			},
-			sql.Named("sid", sid),
+			sql.Named("sid", loginSid),
 		)
 		// No login with this SID: the user is orphaned, its login was dropped
 		if err != nil && err != sql.ErrNoRows {
@@ -72,45 +72,33 @@ func (c *Connector) GetUser(ctx context.Context, database, username string) (*mo
 }
 
 func (c *Connector) CreateUser(ctx context.Context, database string, user *model.User) error {
+	// The source is a login, the Entra ID provider, or none for a user with a password or a SID;
+	// DEFAULT_LANGUAGE applies only to users without a login in a contained database, and Azure SQL Database does not support it
 	cmd := `DECLARE @stmt nvarchar(max)
-			DECLARE @language nvarchar(max) = @defaultLanguage
-			IF @language = '' SET @language = NULL
-			IF @typeStr = '' SET @typeStr = 'E'
-			IF @loginName != '' AND @password = ''
+			DECLARE @source nvarchar(max) = ''
+			DECLARE @options nvarchar(max) = 'DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema)
+			IF @loginName != ''
 				BEGIN
-					SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' FOR LOGIN ' + QuoteName(@loginName) + ' ' +
-								'WITH DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema)
+					SET @source = ' FOR LOGIN ' + QuoteName(@loginName)
 				END
-			IF @loginName = '' AND @password != ''
+			ELSE IF @password != ''
 				BEGIN
-					SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' WITH PASSWORD = ' + QuoteName(@password, '''') + ', ' +
-								'DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema)
-					IF NOT @@VERSION LIKE 'Microsoft SQL Azure%'
-						BEGIN
-							SET @stmt = @stmt + ', DEFAULT_LANGUAGE = ' + Coalesce(QuoteName(@language), 'NONE')
-						END
+					SET @options = 'PASSWORD = ' + QuoteName(@password, '''') + ', ' + @options
 				END
-			IF @loginName = '' AND @password = ''
+			ELSE IF @objectId != ''
 				BEGIN
-					IF @@VERSION LIKE 'Microsoft SQL Azure%'
-						BEGIN
-							IF @objectId != ''
-								BEGIN
-									SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' WITH DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema) + ', SID = ' + CONVERT(varchar(64), CAST(CAST(@objectId AS UNIQUEIDENTIFIER) AS VARBINARY(16)), 1) + ', TYPE = ' + @typeStr
-								END
-							ELSE
-								BEGIN
-									SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' FROM EXTERNAL PROVIDER WITH DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema)
-								END
-						END
-					ELSE
-						BEGIN
-							SET @stmt = 'CREATE USER ' + QuoteName(@username) + ' FOR LOGIN ' + QuoteName(@username) + ' FROM EXTERNAL PROVIDER ' +
-										'WITH DEFAULT_SCHEMA = ' + QuoteName(@defaultSchema) + ', ' +
-										'DEFAULT_LANGUAGE = ' + Coalesce(QuoteName(@language), 'NONE')
-						END
+					SET @options = @options + ', SID = ' + CONVERT(varchar(64), CAST(CAST(@objectId AS UNIQUEIDENTIFIER) AS VARBINARY(16)), 1) + ', TYPE = ' + IIF(@typeStr = '', 'E', @typeStr)
 				END
-
+			ELSE
+				BEGIN
+					SET @source = ' FROM EXTERNAL PROVIDER'
+				END
+			IF @loginName = '' AND SERVERPROPERTY('EngineEdition') != 5
+				AND (SELECT containment FROM [sys].[databases] WHERE name = DB_NAME()) = 1
+				BEGIN
+					SET @options = @options + ', DEFAULT_LANGUAGE = ' + Coalesce(QuoteName(NULLIF(@defaultLanguage, '')), 'NONE')
+				END
+			SET @stmt = 'CREATE USER ' + QuoteName(@username) + @source + ' WITH ' + @options
 			EXEC (@stmt)`
 	return c.
 		setDatabase(&database).
@@ -136,7 +124,8 @@ func (c *Connector) UpdateUser(ctx context.Context, database string, user *model
 					SET @stmt = @stmt + ', PASSWORD = ' + QuoteName(@password, '''')
 				END
 			DECLARE @auth_type nvarchar(max) = (SELECT authentication_type_desc FROM [sys].[database_principals] WHERE name = @username)
-			IF NOT @@VERSION LIKE 'Microsoft SQL Azure%' AND @auth_type != 'INSTANCE'
+			IF SERVERPROPERTY('EngineEdition') != 5 AND @auth_type != 'INSTANCE'
+				AND (SELECT containment FROM [sys].[databases] WHERE name = DB_NAME()) = 1
 				BEGIN
 					SET @stmt = @stmt + ', DEFAULT_LANGUAGE = ' + Coalesce(QuoteName(@language), 'NONE')
 				END

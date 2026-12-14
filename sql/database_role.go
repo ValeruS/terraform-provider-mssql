@@ -10,7 +10,7 @@ import (
 func (c *Connector) GetDatabaseRole(ctx context.Context, database, roleName string) (*model.DatabaseRole, error) {
 	cmd := `SELECT dp2.principal_id, dp2.name, dp2.owning_principal_id,
 				CASE
-					WHEN @@VERSION LIKE 'Microsoft SQL Azure%'
+					WHEN SERVERPROPERTY('EngineEdition') = 5
 						AND @database = 'master'
 						AND (@ownerName = 'dbo' OR @ownerName = '') THEN ''
 					ELSE dp1.name
@@ -41,16 +41,12 @@ func (c *Connector) GetDatabaseRole(ctx context.Context, database, roleName stri
 }
 
 func (c *Connector) CreateDatabaseRole(ctx context.Context, database, roleName string, ownerName string) error {
-	cmd := `DECLARE @sql nvarchar(max);
-			IF @ownerName = 'dbo' OR @ownerName = ''
+	cmd := `DECLARE @sql nvarchar(max) = 'CREATE ROLE ' + QuoteName(@roleName)
+			IF @ownerName NOT IN ('dbo', '')
 				BEGIN
-					SET @sql = 'CREATE ROLE ' + QuoteName(@roleName)
+					SET @sql = @sql + ' AUTHORIZATION ' + QuoteName(@ownerName)
 				END
-			ELSE
-				BEGIN
-					SET @sql = 'CREATE ROLE ' + QuoteName(@roleName) + ' AUTHORIZATION ' + QuoteName(@ownerName)
-				END
-			EXEC (@sql);`
+			EXEC (@sql)`
 
 	return c.
 		setDatabase(&database).

@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mssql_database` data source returns `primary_file` and `log_file` with all the data files of the `PRIMARY`
   filegroup and all the log files
 
+### Changed
+
+- `mssql_user` reads the user and its login in one query, matching the login by SID
+- `mssql_user` sets `default_language` only for users without a login in a contained database
+- `mssql_entraid_login` applies `object_id` on every server and reads only Microsoft Entra ID logins
+- Azure SQL Database is detected with `SERVERPROPERTY('EngineEdition')` instead of `@@VERSION`
+
 ## [0.15.0]
 
 ### Added

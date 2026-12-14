@@ -10,7 +10,7 @@ import (
 func (c *Connector) GetEntraIDLogin(ctx context.Context, name string) (*model.EntraIDLogin, error) {
 	var login model.EntraIDLogin
 	err := c.QueryRowContext(ctx,
-		"SELECT name, default_database_name, default_language_name, principal_id, CONVERT(VARCHAR(85), [sid], 1) FROM [master].[sys].[server_principals] WHERE [type] NOT IN ('G', 'R') and [name] = @name",
+		"SELECT name, default_database_name, default_language_name, principal_id, CONVERT(VARCHAR(85), [sid], 1) FROM [master].[sys].[server_principals] WHERE [type] IN ('E', 'X') AND [name] = @name",
 		func(r *sql.Row) error {
 			return r.Scan(&login.LoginName, &login.DefaultDatabase, &login.DefaultLanguage, &login.PrincipalID, &login.Sid)
 		},
@@ -28,12 +28,9 @@ func (c *Connector) GetEntraIDLogin(ctx context.Context, name string) (*model.En
 func (c *Connector) CreateEntraIDLogin(ctx context.Context, name, objectId string) error {
 	cmd := `DECLARE @stmt nvarchar(max)
 			SET @stmt = 'CREATE LOGIN ' + QuoteName(@name) + ' FROM EXTERNAL PROVIDER'
-			IF @@VERSION LIKE 'Microsoft SQL Azure%'
+			IF @objectId != ''
 				BEGIN
-					IF @objectId != ''
-						BEGIN
-							SET @stmt = @stmt + ' WITH OBJECT_ID = ' + QuoteName(@objectId, '''')
-						END
+					SET @stmt = @stmt + ' WITH OBJECT_ID = ' + QuoteName(@objectId, '''')
 				END
 			EXEC (@stmt)`
 	return c.
@@ -48,7 +45,7 @@ func (c *Connector) DeleteEntraIDLogin(ctx context.Context, name string) error {
 	_ = c.killSessionsForLogin(ctx, name)
 
 	cmd := `DECLARE @stmt nvarchar(max)
-			SET @stmt = 'IF EXISTS (SELECT 1 FROM [master].[sys].[server_principals] WHERE [name] = ' + QuoteName(@name, '''') + ') ' +
+			SET @stmt = 'IF EXISTS (SELECT 1 FROM [master].[sys].[server_principals] WHERE [type] IN (''E'', ''X'') AND [name] = ' + QuoteName(@name, '''') + ') ' +
 						'DROP LOGIN ' + QuoteName(@name)
 			EXEC (@stmt)`
 	return c.
