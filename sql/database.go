@@ -9,13 +9,14 @@ import (
 )
 
 func (c *Connector) GetDatabase(ctx context.Context, databaseName string) (*model.Database, error) {
-	cmd := `SELECT database_id, name, collation_name, compatibility_level
+	cmd := `SELECT database_id, name, collation_name, compatibility_level, CAST(SERVERPROPERTY('EngineEdition') AS INT)
 			FROM [sys].[databases]
 			WHERE [name] = @databaseName`
 	var db model.Database
+	var engineEdition int
 	err := c.QueryRowContext(ctx, cmd,
 		func(r *sql.Row) error {
-			return r.Scan(&db.DatabaseID, &db.DatabaseName, &db.Collation, &db.CompatibilityLevel)
+			return r.Scan(&db.DatabaseID, &db.DatabaseName, &db.Collation, &db.CompatibilityLevel, &engineEdition)
 		},
 		sql.Named("databaseName", databaseName),
 	)
@@ -24,6 +25,11 @@ func (c *Connector) GetDatabase(ctx context.Context, databaseName string) (*mode
 			return nil, nil
 		}
 		return nil, err
+	}
+
+	// Azure SQL Database manages the files and has no sys.master_files
+	if engineEdition == 5 {
+		return &db, nil
 	}
 
 	// Data files of the PRIMARY filegroup and log files, in the order they were added. Sizes are in 8 KB pages:

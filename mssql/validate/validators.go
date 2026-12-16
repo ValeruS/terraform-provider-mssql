@@ -64,3 +64,25 @@ func SQLIdentifierPermission(i interface{}, k string) (warnings []string, errors
 
 	return
 }
+
+// SQLIdentifierSID validates a security identifier, as 0x followed by hexadecimal digits
+func SQLIdentifierSID(i interface{}, k string) (warnings []string, errors []error) {
+	v := i.(string)
+	if !regexp.MustCompile(`^0x([0-9A-Fa-f]{2})+$`).MatchString(v) {
+		errors = append(errors, fmt.Errorf(
+			"invalid SID. %q must be 0x followed by an even number of hexadecimal digits, such as 0x1A2B. Got %q", k, v))
+	}
+
+	return
+}
+
+// SQLIdentifierCollation validates a collation name, which holds only letters, digits and underscores
+func SQLIdentifierCollation(i interface{}, k string) (warnings []string, errors []error) {
+	v := i.(string)
+	if !regexp.MustCompile(`^[a-zA-Z0-9_]+$`).MatchString(v) {
+		errors = append(errors, fmt.Errorf(
+			"invalid collation. %q must only contain letters, numbers, and underscores. Got %q", k, v))
+	}
+
+	return
+}
