@@ -3,11 +3,11 @@ package mssql
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/ValeruS/terraform-provider-mssql/mssql/model"
+	"github.com/ValeruS/terraform-provider-mssql/mssql/validate"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -38,13 +38,10 @@ func resourceDatabase() *schema.Resource {
 				ValidateFunc: validation.StringIsNotWhiteSpace,
 			},
 			collationProp: {
-				Type:     schema.TypeString,
-				Optional: true,
-				Computed: true,
-				ValidateFunc: validation.StringMatch(
-					regexp.MustCompile(`^[a-zA-Z0-9_]+$`),
-					"collation must only contain letters, numbers, and underscores",
-				),
+				Type:         schema.TypeString,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validate.SQLIdentifierCollation,
 			},
 			databaseIdProp: {
 				Type:     schema.TypeInt,

@@ -3,7 +3,6 @@ package mssql
 import (
 	"context"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"github.com/pkg/errors"
 )
 
@@ -68,14 +66,11 @@ func resourceLogin() *schema.Resource {
 				RequiredWith: []string{passwordWoProp},
 			},
 			sidStrProp: {
-				Type:     schema.TypeString,
-				Optional: true,
-				ForceNew: true,
-				Computed: true,
-				ValidateFunc: validation.StringMatch(
-					regexp.MustCompile(`^0x([0-9A-Fa-f]{2})+$`),
-					"sid must be 0x followed by an even number of hexadecimal digits, such as 0x1A2B",
-				),
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				Computed:     true,
+				ValidateFunc: validate.SQLIdentifierSID,
 				// The SID is read back in upper case hex, as 0x1A2B...
 				DiffSuppressFunc: func(k, old, new string, data *schema.ResourceData) bool {
 					return strings.EqualFold(old, new)
